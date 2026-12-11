@@ -1,7 +1,7 @@
 {
   "name": "brightspace",
-  "version": "1.0.0",
-  "description": "Ask Claude what's due, what you got and what your professor posted. Reads your own Brightspace through the session in your Chrome, and can't submit or change anything.",
+  "version": "1.1.0",
+  "description": "Ask Claude what's due, what you got and what your professor posted. Reads your own Brightspace on Mac, Windows or Linux, and can't submit or change anything.",
   "author": {
     "name": "Caleb Newton",
     "url": "https://github.com/calebnewtonusc"
@@ -9,5 +9,11 @@
   "homepage": "https://github.com/calebnewtonusc/claude-brightspace",
   "repository": "https://github.com/calebnewtonusc/claude-brightspace",
   "license": "MIT",
-  "keywords": ["brightspace", "d2l", "school", "students", "lms"]
+  "keywords": [
+    "brightspace",
+    "d2l",
+    "school",
+    "students",
+    "lms"
+  ]
 }

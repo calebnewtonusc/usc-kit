@@ -16,7 +16,7 @@ Tue Dec 15 09:00  BISC 101     Quiz 10                    no grade yet
 
 ## Install
 
-You need a Mac, Chrome signed in to your school's Brightspace, and [Claude Code](https://claude.com/claude-code). In Claude Code, run these one at a time:
+Works on Mac, Windows and Linux. You need [Claude Code](https://claude.com/claude-code), Chrome or Edge, and [Python](https://www.python.org/downloads/) 3.9 or newer. In Claude Code, run these one at a time:
 
 ```
 /plugin marketplace add calebnewtonusc/claude-brightspace
@@ -26,11 +26,13 @@ You need a Mac, Chrome signed in to your school's Brightspace, and [Claude Code]
 /plugin install brightspace@claude-brightspace
 ```
 
-Start a new session and ask "what's due this week?"
+Start a new session, then sign in:
 
-Your Mac will ask to let `security` use "Chrome Safe Storage". That's how it reads the Brightspace cookie. Type your Mac password in that popup, never in the chat. Allow asks you again each time. Always Allow stops asking, but then any program on your Mac can get that key the same way.
+**Windows and Linux:** tell Claude "sign me in to Brightspace" and give it your school's Brightspace address. A browser window opens, you sign in there like normal, and it closes by itself. Claude never sees your password.
 
-There's no school to pick. It finds your Brightspace from the cookie. I've only run it at USC so far, so if your school breaks it, open an issue with the error.
+**Mac:** if you're already signed in to Brightspace in Chrome, skip that and ask "what's due this week?" It finds your school by itself. Your Mac will ask to let `security` use "Chrome Safe Storage". That's how it reads the Brightspace cookie. Type your Mac password in that popup, never in the chat. Allow asks you again each time. Always Allow stops asking, but then any program on your Mac can get that key the same way.
+
+I've only used it on a real account at USC so far, on a Mac. The Windows and Linux sign-in is tested on real Windows and Linux machines against a pretend school. If your school breaks it, open an issue with the error.
 
 ## What you can ask
 
@@ -49,19 +51,25 @@ git clone https://github.com/calebnewtonusc/claude-brightspace.git
 ```
 
 ```bash
-./claude-brightspace/bin/brightspace due --days 14
+python3 claude-brightspace/brightspace.py login brightspace.yourschool.edu
 ```
 
-`brightspace --help` lists every command.
+```bash
+python3 claude-brightspace/brightspace.py due --days 14
+```
+
+On Windows, type `python` instead of `python3`. `--help` lists every command.
 
 ## What it does with your account
 
 - **It only reads.** I left out the parts of my own version that submit files and post to discussions. A test fails if anyone adds a request that writes.
-- **It reads two cookies** out of Chrome, the Brightspace session ones. They go to your school's Brightspace over https and nowhere else. They're never printed or saved.
+- **It uses two cookies**, the Brightspace session ones. They go to your school's Brightspace over https and nowhere else, and they're never printed.
+- **On a Mac it reads them from Chrome** each time and saves nothing. If you use the sign-in window instead, they're saved in `.claude-brightspace` in your home folder. `brightspace logout` deletes that. Anyone who can open that file can read your Brightspace until the session runs out.
+- **On Windows it never touches your normal Chrome.** The sign-in window is a separate, empty browser profile.
 - **Nothing runs in the background**, and there's no server. The only files it keeps are the ones you ask it to download.
 - **Claude sees what it prints.** Grades, announcements and discussion posts become part of your chat, so they go to Anthropic like anything else you type. Posts include your classmates' names.
 
-Chrome's key can open every cookie in Chrome, so read [bin/brightspace](bin/brightspace) before you trust it. The function that touches the key is `chrome_cookies`.
+On a Mac, Chrome's key can open every cookie in Chrome, so read [brightspace.py](brightspace.py) before you trust it. The function that touches the key is `chrome_cookies`.
 
 **Check your school's rules first.** Some schools don't allow connecting AI tools to their systems without approval, and D2L's own terms limit automated access. Check your class's AI policy too.
 
@@ -71,12 +79,12 @@ Chrome's key can open every cookie in Chrome, so read [bin/brightspace](bin/brig
 - Discussion deadlines, unless you ask about that class's discussions
 - Anything a professor hides from students. It says "unknown" or "not checked" when that happens
 
-On Windows or Linux, or want it in Claude Desktop? [RohanMuppa/brightspace-mcp-server](https://github.com/RohanMuppa/brightspace-mcp-server) does that.
+Want it in Claude Desktop, Cursor or ChatGPT? [RohanMuppa/brightspace-mcp-server](https://github.com/RohanMuppa/brightspace-mcp-server) does that.
 
 ## Tests
 
 ```bash
-/usr/bin/python3 -m unittest discover -s tests
+python3 -m unittest discover -s tests
 ```
 
 MIT license. Not affiliated with D2L, Anthropic or USC.

@@ -6,8 +6,19 @@ allowed-tools: Bash(brightspace *)
 
 # Brightspace
 
-Run `brightspace` in Bash. It reads the session already in the user's Chrome, so
-don't open a browser, and never ask for their password.
+Run `brightspace` in Bash, and never ask for their password. If the command isn't
+found, run `python "${CLAUDE_PLUGIN_ROOT}/brightspace.py"` instead.
+
+## Signing in
+
+On a Mac it reads the session already in their Chrome, so just run the command
+they need. On Windows and Linux, or if that fails, run
+`brightspace login brightspace.theirschool.edu`. It opens a browser window, they
+sign in there themselves, and it finishes on its own. It waits up to 10 minutes,
+so give it a 10 minute timeout. Ask for the school's address if you don't know
+it. Later sign-ins don't need the address.
+
+## Commands
 
 | They want                                     | Run                                                                       |
 | --------------------------------------------- | ------------------------------------------------------------------------- |
@@ -52,8 +63,9 @@ except `whoami`, `files`, `content` and `get`.
 
 ## When it stops
 
-- "signed out" or "no Chrome profile": they sign in to Brightspace in Chrome,
-  then you rerun it.
+- "signed out" or "no Chrome profile" on a Mac: they sign in to Brightspace in
+  Chrome, then you rerun it.
+- "not signed in yet" or "ran out": run `brightspace login` again.
 - A Keychain popup asks for "Chrome Safe Storage": that's this tool reading the
   Chrome cookie. They type their Mac password there, never in chat.
 - Wrong school or account: set `BRIGHTSPACE_HOST` or `BRIGHTSPACE_PROFILE`.

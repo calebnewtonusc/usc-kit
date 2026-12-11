@@ -8,6 +8,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -18,7 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.dont_write_bytecode = True
-SCRIPT = Path(__file__).resolve().parent.parent / "bin/brightspace"
+SCRIPT = Path(__file__).resolve().parent.parent / "brightspace.py"
 loader = importlib.machinery.SourceFileLoader("brightspace", str(SCRIPT))
 bs = importlib.util.module_from_spec(importlib.util.spec_from_loader("brightspace", loader))
 loader.exec_module(bs)
@@ -118,17 +119,20 @@ class Hostile(unittest.TestCase):
         self.assertIn("map: https://x.test/", out)
 
     def test_names_cannot_leave_the_download_folder(self):
-        for name in ("../../x", "..", "/etc/passwd", ".zshrc", ""):
+        for name in ("../../x", "..", "/etc/passwd", ".zshrc", "", "C:\\x", "con.txt", "a. ", "x" * 500 + ".pdf"):
             safe = bs.safe_name(name)
             self.assertEqual(Path("/a/b", safe).resolve().parent, Path("/a/b").resolve())
-            self.assertFalse(safe.startswith("."))
+            self.assertFalse(safe.startswith(".") or safe.endswith((".", " ")) or len(safe) > 112)
+        self.assertEqual(bs.safe_name("con.txt"), "_con.txt")
+        self.assertEqual(bs.safe_name("x" * 500 + ".pdf")[-4:], ".pdf")
 
     def test_paths_stay_on_the_brightspace_api(self):
         v = bs.KNOWN_GOOD
         self.assertEqual(bs.api_path("/le/7/news/", v), "/d2l/api/le/1.75/7/news/")
         self.assertEqual(bs.api_path("/d2l/api/le/1.99/7/news/", v), "/d2l/api/le/1.99/7/news/")
         for path in ("https://evil.test/", "/le/../../logout", "/d2l/logout",
-                     "/le//evil.test", "/le/7@evil", "/le/a b"):
+                     "/le//evil.test", "/le/7@evil", "/le/a b", "/le/%2e%2e/%2e%2e/logout",
+                     "/le/7/..%2f..%2flogout", "/le/7;x/news/"):
             with self.assertRaises(SystemExit):
                 bs.api_path(path, v)
 
@@ -157,7 +161,7 @@ class Hostile(unittest.TestCase):
         self.assertEqual(seen, ["/start"])
 
     def test_nothing_in_the_script_can_write_to_brightspace(self):
-        source = SCRIPT.read_text()
+        source = SCRIPT.read_text(encoding="utf-8")
         for needle in ("method=", "data=", "POST", "PUT", "DELETE", "http.client", "xsrf"):
             self.assertNotIn(needle, source)
 
@@ -189,13 +193,65 @@ class Session(unittest.TestCase):
                 (Path(tmp) / profile).mkdir()
                 con = sqlite3.connect(str(Path(tmp) / profile / "Cookies"), isolation_level=None)
                 con.execute("create table cookies (name, host_key, last_access_utc, encrypted_value)")
-                con.execute("insert into cookies values ('d2lSessionVal', ?, ?, '')", (host, used))
+                for name in bs.SESSION_COOKIES:
+                    con.execute("insert into cookies values (?, ?, ?, '')", (name, host, used))
+                # One of the two cookies isn't a Brightspace session, however recent.
+                con.execute("insert into cookies values ('d2lSessionVal', 'fake.example.com', 99, '')")
                 con.close()
             with mock.patch.object(bs, "CHROME", Path(tmp)), mock.patch.dict(bs.os.environ, clear=True):
                 self.assertEqual(bs.find_session(),
                                  ("learn.example.org", Path(tmp) / "Profile 3/Cookies"))
                 bs.os.environ["BRIGHTSPACE_HOST"] = "https://old.example.edu/d2l/home"
                 self.assertEqual(bs.find_session()[0], "old.example.edu")
+
+
+class Login(unittest.TestCase):
+    """A real Chrome or Edge, signing in to a pretend school on this computer."""
+
+    def setUp(self):
+        if not bs.find_browser():
+            if os.environ.get("CI"):
+                self.fail("CI should have a browser")
+            self.skipTest("no Chrome or Edge here")
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) \
+            else tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patch = mock.patch.object(bs, "HOME", Path(tmp.name) / "home")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_the_window_hands_back_only_the_session_cookies(self):
+        class School(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                for c in ("d2lSessionVal=one", "d2lSecureSessionVal=two", "other=secret"):
+                    self.send_header("Set-Cookie", c + "; Path=/; HttpOnly")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), School)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        asked = []
+        got = bs.window_cookies("127.0.0.1", f"http://127.0.0.1:{server.server_port}/d2l/home",
+                                lambda c: asked.append(c) or len(asked) > 1, wait=60,
+                                extra=("--headless=new", "--no-sandbox"))
+        self.assertEqual(got, {"d2lSessionVal": "one", "d2lSecureSessionVal": "two"})
+        self.assertEqual(len(asked), 2)  # kept waiting until Brightspace accepted them
+
+        with mock.patch.dict(os.environ):
+            os.environ.pop("BRIGHTSPACE_HOST", None)
+            bs.save_session("learn.example.org", got)
+            self.assertEqual(bs.saved_session(), ("learn.example.org", got))
+            if os.name == "posix":
+                self.assertEqual((bs.HOME / "session.json").stat().st_mode & 0o777, 0o600)
+            os.environ["BRIGHTSPACE_HOST"] = "another.example.edu"
+            self.assertIsNone(bs.saved_session())
+        run(lambda client, args: bs.cmd_logout(args), None)
+        self.assertFalse(bs.HOME.exists())
 
 
 if __name__ == "__main__":
