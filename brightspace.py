@@ -1145,8 +1145,39 @@ def cmd_reminders(client, args):
 
 # ---------------------------------------------------------------- submit and post
 
-def approved(args, what):
-    """True only when --confirm holds the code for exactly this submission.
+ASK_MAC = """
+on run argv
+  set answer to display dialog (item 1 of argv) with title "Brightspace" buttons {"Cancel", "Send it"} default button "Cancel" cancel button "Cancel" giving up after 300
+  if gave up of answer then error "no answer"
+end run
+"""
+ASK_WINDOWS = ("Add-Type -AssemblyName System.Windows.Forms; "
+               "$a = [System.Windows.Forms.MessageBox]::Show($env:BRIGHTSPACE_ASK, 'Brightspace', 'YesNo', 'Question', "
+               "'Button2', 'DefaultDesktopOnly'); if ($a -ne 'Yes') { exit 1 }")
+
+
+def person_says_yes(question):
+    """Ask on the screen itself. The AI can read the code, but it can't click this for you."""
+    if sys.platform == "darwin":
+        command = ["osascript", "-e", ASK_MAC, question]
+    elif os.name == "nt":
+        command = ["powershell", "-NoProfile", "-Command", ASK_WINDOWS]
+    elif shutil.which("zenity"):
+        command = ["zenity", "--question", "--no-markup", "--default-cancel", "--title=Brightspace", f"--text={question}"]
+    elif shutil.which("kdialog"):
+        command = ["kdialog", "--title", "Brightspace", "--warningyesno", question]
+    elif sys.stdin.isatty():
+        return input(f"{question}\nType yes to send it: ").strip().lower() == "yes"
+    else:
+        stop("there's no way to ask you on this screen, so nothing was sent. Install zenity, or run this "
+             "command yourself in a terminal.")
+    print("Waiting for a click on the Brightspace popup on this computer.", file=sys.stderr, flush=True)
+    return subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          env={**os.environ, "BRIGHTSPACE_ASK": question}).returncode == 0
+
+
+def approved(args, what, question):
+    """True only with the code for exactly this submission, and then a click.
 
     The code is a hash of everything being sent and what's already there. An AI
     can't send in one step, a changed file needs a new look, and a code that was
@@ -1154,12 +1185,15 @@ def approved(args, what):
     """
     code = hashlib.sha256(json.dumps(what, sort_keys=True).encode()).hexdigest()[:8]
     if args.confirm == code:
-        return True
+        if person_says_yes(question):
+            return True
+        stop("nobody clicked Send it, so nothing was sent.")
     if args.confirm:
         stop("that code doesn't match. Something changed since the preview, or it was already used. "
              "Nothing was sent. Run it again without --confirm.")
     print(f"\nNOTHING WAS SENT. This is a preview.\n"
-          f"Once the student has read it and said yes, run the same command with --confirm {code}")
+          f"Once the student has read it and said yes, run the same command with --confirm {code}\n"
+          "A popup on their screen then asks one last time.")
     return False
 
 
@@ -1177,6 +1211,9 @@ def cmd_submit(client, args):
     for f in map(lambda p: Path(p).expanduser(), args.files):
         if not f.is_file() or not f.stat().st_size:
             stop(f"{f} is missing or empty")
+        if any(p.startswith(".") for p in f.resolve().parts) or f.suffix.lower() in (".pem", ".key", ".p12", ".kdbx"):
+            stop(f"{f} is in a hidden folder or looks like a key, so it won't be uploaded. Copy it somewhere else "
+                 "first if it really is homework.")
         files.append((re.sub(r'["\r\n]', "_", f.name), f.read_bytes()))
     base = find_folder(client, args.course, args.item)
     folder = client.get(base)
@@ -1198,7 +1235,9 @@ def cmd_submit(client, args):
     for f in before:
         print(f"already there: {f['name']}, {local(f['date'])}")
     if not approved(args, [client.host, base, group and group["GroupId"], [f["path"] for f in before],
-                           [(n, hashlib.sha256(d).hexdigest()) for n, d in files]]):
+                           [(n, hashlib.sha256(d).hexdigest()) for n, d in files]],
+                    f"Hand in {', '.join(n for n, _ in files)} to {clean(folder.get('Name'))}"
+                    f"{' for your whole group' if group else ''}?"):
         return
     for name, data in files:
         if group:
@@ -1326,7 +1365,9 @@ def cmd_post(client, args):
         print(f"replying to: {clean(to.get('PostingUserDisplayName'))}, {clean(to.get('Subject'))}")
     print(f"subject: {args.subject}\n\n{text}")
     mine = [p["PostId"] for p in posts if str(p.get("PostingUserId")) == me]
-    if not approved(args, [client.host, topic["path"], parent, args.subject, text, mine]):
+    if not approved(args, [client.host, topic["path"], parent, args.subject, text, mine],
+                    f"Post this to {topic['name']}?\n\n{args.subject}\n\n{text[:1200]}"
+                    + ("\n\n(There's more. Read all of it in the preview.)" if len(text) > 1200 else "")):
         return
     html = "".join(f"<p>{escape(p.strip(), quote=False).replace(chr(10), '<br>')}</p>"
                    for p in re.split(r"\n\s*\n", text))

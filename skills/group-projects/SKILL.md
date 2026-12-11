@@ -1,7 +1,7 @@
 ---
 name: group-projects
 description: Run a group project. Use when they ask what the group decided, who's doing what, what's left, where a link or file someone shared is, what to bring to a meeting, or want a message drafted to the group.
-allowed-tools: Bash(texts *), Bash(brightspace due *), Bash(brightspace content *), Bash(brightspace instructions *), Bash(school-memory *)
+allowed-tools: Bash(texts *), Bash(brightspace due *), Bash(brightspace content *), Bash(brightspace instructions *), Bash(school-memory search *)
 ---
 
 # Group projects

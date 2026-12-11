@@ -183,9 +183,11 @@ class Sending(unittest.TestCase):
             self.subs.append({"Submissions": [{"Id": 5 + len(self.subs), "SubmissionDate": iso(0), "Files": [
                 {"FileId": 1, "FileName": "essay.txt"}]}]})
 
-        patch = mock.patch.object(bs, "send", send)
-        patch.start()
-        self.addCleanup(patch.stop)
+        self.click = True
+        for name, stand_in in (("send", send), ("person_says_yes", lambda question: self.click)):
+            patch = mock.patch.object(bs, name, stand_in)
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def submit(self, confirm=None):
         return run(bs.cmd_submit, self.client, course="WRIT", item="essay", files=[str(self.file)], confirm=confirm)[0]
@@ -195,7 +197,7 @@ class Sending(unittest.TestCase):
         self.assertIn("NOTHING WAS SENT", preview)
         self.assertIn("essay.txt", preview)
         self.assertEqual(self.sent, [])
-        code = preview.split()[-1]
+        code = self.code(preview)
         self.assertIn("SUBMITTED essay.txt", self.submit(code))
         self.assertEqual(len(self.sent), 1)
         self.assertIn(b"my essay", self.sent[0][1])
@@ -203,8 +205,26 @@ class Sending(unittest.TestCase):
             self.submit(code)  # the same code again would hand it in twice
         self.assertEqual(len(self.sent), 1)
 
+    def code(self, preview):
+        return bs.re.search(r"--confirm (\w{8})", preview).group(1)
+
+    def test_the_right_code_without_a_click_sends_nothing(self):
+        code = self.code(self.submit())
+        self.click = False
+        with self.assertRaisesRegex(SystemExit, "nothing was sent"):
+            self.submit(code)
+        self.assertEqual(self.sent, [])
+
+    def test_hidden_files_and_keys_are_refused(self):
+        for name in (".env", ".ssh/id_rsa", "server.pem"):
+            self.file = self.file.parent / name
+            self.file.parent.mkdir(exist_ok=True)
+            self.file.write_text("secret", encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "won't be uploaded"):
+                self.submit()
+
     def test_a_changed_file_or_a_made_up_code_sends_nothing(self):
-        code = self.submit().split()[-1]
+        code = self.code(self.submit())
         self.file.write_text("a different essay", encoding="utf-8")
         for wrong in (code, "yes", "00000000"):
             with self.assertRaisesRegex(SystemExit, "Nothing was sent"):
