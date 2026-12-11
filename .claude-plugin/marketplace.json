@@ -1,0 +1,12 @@
+{
+  "name": "claude-brightspace",
+  "owner": { "name": "Caleb Newton" },
+  "description": "Read your own Brightspace courses from Claude Code.",
+  "plugins": [
+    {
+      "name": "brightspace",
+      "source": "./",
+      "description": "Ask Claude what's due, what you got and what your professor posted."
+    }
+  ]
+}
