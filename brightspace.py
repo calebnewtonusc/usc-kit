@@ -64,7 +64,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote
 
-HOME = Path.home() / ".claude-brightspace"
+HOME = Path.home() / ".school-kit"
 CHROME = Path.home() / "Library/Application Support/Google/Chrome"
 SESSION_COOKIES = ("d2lSessionVal", "d2lSecureSessionVal")
 # Versions these calls were checked against. A school without one gets its latest.
@@ -380,7 +380,7 @@ OPENER = urllib.request.build_opener(NoRedirect)
 
 def request(host, path, cookies=None, timeout=30, body=None, extra=None):
     """A read, or a write when it's handed a body. Only send() hands it one."""
-    headers = {"User-Agent": "claude-brightspace", **(extra or {})}
+    headers = {"User-Agent": "school-kit", **(extra or {})}
     if cookies:
         headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
     try:
@@ -1082,11 +1082,11 @@ def ics(rows):
     def esc(t):
         return re.sub(r"([\\;,])", r"\\\1", t)
     stamp = f"{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}"
-    out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//claude-brightspace//EN", "X-WR-CALNAME:Brightspace"]
+    out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//school-kit//EN", "X-WR-CALNAME:Brightspace"]
     for r in rows:
         at = f"{when(r['due']).astimezone(dt.timezone.utc):%Y%m%dT%H%M%SZ}"
         # The same id every time, so importing again moves an event and never doubles it.
-        out += ["BEGIN:VEVENT", f"UID:{r['course_id']}-{r['kind']}-{r['id']}@claude-brightspace",
+        out += ["BEGIN:VEVENT", f"UID:{r['course_id']}-{r['kind']}-{r['id']}@school-kit",
                 f"DTSTAMP:{stamp}", f"DTSTART:{at}", f"DTEND:{at}",
                 f"SUMMARY:{esc(r['course'] + ': ' + r['name'])}",
                 "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Due soon", "TRIGGER:-P1D", "END:VALARM", "END:VEVENT"]

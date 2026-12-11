@@ -1,4 +1,4 @@
-# claude-brightspace
+# School kit
 
 Your AI, but it knows your classes. It reads your Brightspace, your syllabuses and your group chat, then answers like someone who's been in class with you.
 
@@ -33,27 +33,27 @@ You need [Python](https://www.python.org/downloads/) 3.9 or newer and Chrome or 
 Run these one at a time, then start a new session:
 
 ```
-/plugin marketplace add calebnewtonusc/claude-brightspace
+/plugin marketplace add calebnewtonusc/school-kit
 ```
 
 ```
-/plugin install school@claude-brightspace
+/plugin install school@school-kit
 ```
 
 ### Codex, Cursor, Gemini or Claude Desktop
 
 ```bash
-git clone https://github.com/calebnewtonusc/claude-brightspace.git
+git clone https://github.com/calebnewtonusc/school-kit.git
 ```
 
 See which apps it finds, then connect yours by name. On Windows, type `python` instead of `python3`.
 
 ```bash
-python3 claude-brightspace/connect.py
+python3 school-kit/connect.py
 ```
 
 ```bash
-python3 claude-brightspace/connect.py codex
+python3 school-kit/connect.py codex
 ```
 
 I've tested it in Claude Code and Codex. Cursor, Gemini and Claude Desktop get the same connector, but I haven't tried those yet.
@@ -79,7 +79,7 @@ It also teaches the AI how to study with you, run a group project and set up you
 There's an extras pack too, with research, diagrams, hackathons and cutting AI-sounding writing:
 
 ```
-/plugin install school-extras@claude-brightspace
+/plugin install school-extras@school-kit
 ```
 
 More free kits I made: [getting disability accommodations](https://github.com/calebnewtonusc/accommodations-kit), [applying to anything](https://github.com/calebnewtonusc/apply-kit), [college apps](https://github.com/calebnewtonusc/college-app-kit), and [a full Codex setup for USC students](https://github.com/calebnewtonusc/usc-codex-setup).
@@ -97,7 +97,7 @@ Read this part before you install.
 - **Whatever the AI reads goes to the company that makes it**, like anything else in your chat. That includes grades, announcements, discussion posts with classmates' names, and any texts you ask about.
 - **There's no server.** I can't see anything.
 - **Texts are read only**, and it needs Full Disk Access, which you turn on yourself. Skip that and everything else still works.
-- **It uses two Brightspace cookies**, which only go to your school's Brightspace. On a Mac it reads them from Chrome and saves nothing. The sign-in window saves them in `.claude-brightspace` in your home folder, and `brightspace logout` deletes them.
+- **It uses two Brightspace cookies**, which only go to your school's Brightspace. On a Mac it reads them from Chrome and saves nothing. The sign-in window saves them in `.school-kit` in your home folder, and `brightspace logout` deletes them.
 - **Don't use the sign-in window on a shared or lab computer.** Anyone who can open that file can get into your Brightspace until the session runs out, and other programs can connect to the window while it's open.
 - On a Mac, Chrome's key can open every cookie in Chrome, so read `chrome_cookies` in [brightspace.py](brightspace.py) before you trust it.
 
