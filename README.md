@@ -48,6 +48,10 @@ Already have your own Claude setup? This is the one to use. It sits next to your
 /plugin uninstall school@usc-kit
 ```
 
+```
+/plugin marketplace remove usc-kit
+```
+
 ### Codex, Cursor, Gemini or Claude Desktop
 
 ```bash
@@ -112,7 +116,7 @@ Read this part before you install.
 
 - **Whatever the AI reads goes to the company that makes it**, like anything else in your chat. That includes grades, announcements, discussion posts with classmates' names, and any texts you ask about.
 - **There's no server.** I can't see anything.
-- **Texts are off until you turn them on**, and read only. On a Mac it also needs Full Disk Access, which you turn on yourself.
+- **Texts are off until you turn them on** with a click on your screen, and read only. On a Mac it also needs Full Disk Access, which you turn on yourself.
 - **It uses two Brightspace cookies**, which only go to USC's Brightspace. On a Mac it reads them from Chrome and saves nothing. The sign-in window saves them in `.usc-kit` in your home folder, and `brightspace logout` deletes them.
 - **Don't use the sign-in window on a shared or lab computer.** Anyone who can open that file can get into your Brightspace until the session runs out, and other programs can connect to the window while it's open.
 - On a Mac, Chrome's key can open every cookie in Chrome, so read `chrome_cookies` in [brightspace.py](brightspace.py) before you trust it.

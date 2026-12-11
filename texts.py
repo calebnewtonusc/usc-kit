@@ -17,11 +17,15 @@ import datetime as dt
 import json
 import re
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 
 MESSAGES = Path.home() / "Library/Messages/chat.db"
 CONTACTS = Path.home() / "Library/Application Support/AddressBook/Sources"
+ASK = ('set a to display dialog "Let your AI read your iMessages when you ask about them? It can\'t send anything. '
+       'What it reads goes to the company that makes your AI." with title "USC kit" buttons {"Cancel", "Turn on"} '
+       'default button "Cancel" cancel button "Cancel" giving up after 300\nif gave up of a then error "no answer"')
 SWITCH = Path.home() / ".usc-kit/texts-on"
 EPOCH = 978307200  # Messages counts from 2001, not 1970
 
@@ -73,7 +77,7 @@ class Texts:
         if sys.platform != "darwin":
             stop("this reads iMessage, so it only works on a Mac.")
         if not SWITCH.exists():
-            stop("reading texts is off. If the student wants it, they can turn it on with: texts on")
+            stop("reading texts is off. The student can turn it on in setup. Until then, they can paste the chat.")
         try:
             self.db = sqlite3.connect(f"{MESSAGES.as_uri()}?mode=ro", uri=True)
             self.db.execute("select 1 from message limit 1")
@@ -203,6 +207,12 @@ def main():
         stream.reconfigure(encoding="utf-8", errors="replace")
     if args.cmd in ("on", "off"):
         if args.cmd == "on":
+            if sys.platform != "darwin":
+                stop("this reads iMessage, so it only works on a Mac.")
+            # A click, so an AI can't turn this on by itself.
+            if subprocess.run(["/usr/bin/osascript", "-e", ASK], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL).returncode:
+                stop("nobody clicked Turn on, so reading texts stays off.")
             SWITCH.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             SWITCH.write_text("")
         elif SWITCH.exists():

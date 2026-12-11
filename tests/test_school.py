@@ -122,7 +122,9 @@ class Tools(unittest.TestCase):
         db.execute("insert into message values (2, ?, 1, 'here https://example.com/deck', null, 0, 0)", (now + 10 ** 9,))
         db.close()
         self.assertIn("is off", self.run_tool("texts.py", "read", "group 3").stderr)
-        self.run_tool("texts.py", "on")
+        # Turning it on takes a click, so the test makes the file the click would.
+        (self.home / ".usc-kit").mkdir()
+        (self.home / ".usc-kit/texts-on").write_text("")
         self.assertIn("+13105550100: I'll do the deck", self.run_tool("texts.py", "read", "group 3").stdout)
         self.assertIn("me: https://example.com/deck", self.run_tool("texts.py", "links", "group").stdout)
         self.assertIn("deck", self.run_tool("texts.py", "search", "DECK").stdout)

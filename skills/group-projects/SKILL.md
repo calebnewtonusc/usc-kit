@@ -12,7 +12,7 @@ open. Put them together.
 1. `brightspace instructions COURSE ITEM` for what's being graded, links included.
 2. `texts read "GROUP NAME" --days 14` for what they said (iMessage on a Mac).
    `texts links "GROUP NAME"` finds the doc or deck somebody shared. It's off until they
-   turn it on, so ask first, then run `texts on`. If they'd rather not, or they're
+   turn it on, so ask first, then run `texts on` and they click the popup. If they'd rather not, or they're
    not on a Mac, they can paste the chat.
 3. `school-memory search` each teammate's name.
 

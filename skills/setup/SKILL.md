@@ -18,7 +18,7 @@ below is off until they pick it. Never turn one on because it seems useful.
 | --- | --- | --- | --- |
 | Semester tracker | Reads their syllabuses into files in `~/coursework` | follow the semester skill | delete the folder |
 | Memory | Remembers what they tell it, in `~/school-memory`, and loads it every chat | save one thing with `school-memory save` | delete the folder |
-| Group chats (Mac) | Can read their iMessages when they ask. Can't send | `texts on` | `texts off` |
+| Group chats (Mac) | Can read their iMessages when they ask. Can't send | `texts on`, then they click a popup | `texts off` |
 | Due dates in their calendar | Makes a calendar file, or adds to Apple Reminders | `brightspace calendar` or `brightspace reminders` | delete them there |
 | Extras pack | Research, diagrams, hackathons, writing checks | they type `/plugin install school-extras@usc-kit` | `/plugin uninstall school-extras@usc-kit` |
 | Full setup (Mac) | Rules and safety checks that change how their AI acts everywhere | see below | `kit off NAME` |
