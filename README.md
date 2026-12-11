@@ -64,7 +64,7 @@ On Windows, type `python` instead of `python3`. `--help` lists every command.
 
 - **It only reads.** I left out the parts of my own version that submit files and post to discussions. A test fails if anyone adds a request that writes.
 - **It uses two cookies**, the Brightspace session ones. They go to your school's Brightspace over https and nowhere else, and they're never printed.
-- **On a Mac it reads them from Chrome** each time and saves nothing. If you use the sign-in window instead, they're saved in `.claude-brightspace` in your home folder. `brightspace logout` deletes that. Anyone who can open that file can read your Brightspace until the session runs out.
+- **On a Mac it reads them from Chrome** each time and saves nothing. If you use the sign-in window instead, they're saved in `.claude-brightspace` in your home folder. `brightspace logout` deletes that. Don't use the sign-in window on a shared or lab computer: anyone who can open that file can read your Brightspace until the session runs out, and while the window is open, other programs on that computer can connect to it.
 - **On Windows it never touches your normal Chrome.** The sign-in window is a separate, empty browser profile.
 - **Nothing runs in the background**, and there's no server. The only files it keeps are the ones you ask it to download.
 - **Claude sees what it prints.** Grades, announcements and discussion posts become part of your chat, so they go to Anthropic like anything else you type. Posts include your classmates' names.
