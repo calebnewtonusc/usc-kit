@@ -73,7 +73,8 @@ export BRIGHTSPACE_FIXTURE="$T/fx.json"
 gr="$(brightspace grades --json 2>&1)"
 printf '%s' "$gr" | $PY -c '
 import json, sys
-d = {c["course"]: c["grades"] for c in json.load(sys.stdin)}
+d = {}
+for c in json.load(sys.stdin): d.setdefault(c["course"], []).extend(c["grades"])
 assert set(d) == {"BISC 120", "PSYC 100"}, d.keys()
 names = {g["name"]: g["percent"] for g in d["BISC 120"]}
 assert names == {"Midterm 1": 71, "Weekly Quiz 5": 60, "Lab 5 Report": 90}, names

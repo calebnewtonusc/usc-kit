@@ -1,7 +1,7 @@
 ---
 name: group-projects
 description: Run a group project. Use when they ask what the group decided, who's doing what, what's left, where a link or file someone shared is, what to bring to a meeting, or want a message drafted to the group.
-allowed-tools: Bash(texts *), Bash(brightspace due *), Bash(brightspace content *), Bash(brightspace instructions *), Bash(school-memory search *)
+allowed-tools: Bash(texts chats *), Bash(texts read *), Bash(texts search *), Bash(texts links *), Bash(brightspace due *), Bash(brightspace content *), Bash(brightspace instructions *), Bash(school-memory search *)
 ---
 
 # Group projects
@@ -11,8 +11,9 @@ open. Put them together.
 
 1. `brightspace instructions COURSE ITEM` for what's being graded, links included.
 2. `texts read "GROUP NAME" --days 14` for what they said (iMessage on a Mac).
-   `texts links "GROUP NAME"` finds the doc or deck somebody shared. On another
-   computer or app, ask them to paste the chat.
+   `texts links "GROUP NAME"` finds the doc or deck somebody shared. It's off until they
+   turn it on, so ask first, then run `texts on`. If they'd rather not, or they're
+   not on a Mac, they can paste the chat.
 3. `school-memory search` each teammate's name.
 
 Then answer with:

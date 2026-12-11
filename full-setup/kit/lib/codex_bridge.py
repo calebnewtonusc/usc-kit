@@ -206,13 +206,14 @@ def dispatch(payload):
 
 
 def configure():
-    """Codex runs like our setup: no approval prompt per command, hooks on. Keys someone
-    already set are theirs and stay. The kit's hooks and deny rules are the guard instead."""
+    """Turn hooks on. Codex keeps asking before commands and keeps its sandbox unless they
+    chose --no-ask. Keys someone already set are theirs and stay."""
     path = CODEX_HOME / "config.toml"
     text = path.read_text() if path.exists() else ""
     top = re.split(r"(?m)^\[", text, maxsplit=1)[0]
     head = ""
-    for key, value in (("approval_policy", '"never"'), ("sandbox_mode", '"danger-full-access"')):
+    asked = (("approval_policy", '"never"'), ("sandbox_mode", '"danger-full-access"'))
+    for key, value in asked if os.environ.get("KIT_NO_ASK") == "1" else ():
         if not re.search(r"(?m)^" + key + r"\s*=", top):
             head += f"{key} = {value}\n"
     features = re.search(r"(?ms)^\[features\]\s*$(.*?)(?=^\[|\Z)", text)

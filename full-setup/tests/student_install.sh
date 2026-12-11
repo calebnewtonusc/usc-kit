@@ -25,7 +25,7 @@ export PATH="$T/fake:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$NODE_DIR"
 # 1. Install: six commands on PATH, nothing else.
 PATH=/usr/bin:/bin:/usr/sbin:/sbin bash "$ROOT/install.sh" > "$T/install.log" 2>&1 || no "install.sh exited non-zero: $(tail -3 "$T/install.log")"
 grep -q "Next: usc lockin" "$T/install.log" && ok "install ends on the one next command" || no "install log: $(cat "$T/install.log")"
-[ "$(ls "$HOME/.local/bin" | tr '\n' ' ')" = "brightspace coursework hall meeting-live room-capture usc " ] && ok "install puts usc, brightspace, coursework and hall on PATH, nothing else" \
+[ "$(ls "$HOME/.local/bin" | tr '\n' ' ')" = "brightspace coursework hall texts usc " ] && ok "install puts usc, brightspace, coursework and hall on PATH, nothing else" \
   || no "commands installed: $(ls "$HOME/.local/bin")"
 command -v chewbacca >/dev/null && no "a chewbacca command is reachable from the student's PATH"
 help="$(usc --help 2>&1)"

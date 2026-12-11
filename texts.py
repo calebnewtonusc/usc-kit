@@ -3,6 +3,7 @@
 texts: find what your group chat decided. Reads iMessage on your Mac, and can't
 send anything.
 
+  texts on, texts off                   it's off until you turn it on
   texts chats [--days 14]               who you've been texting, newest first
   texts read CHAT [--days 14]           one chat, by group name or person
   texts search WORDS [--chat CHAT]      every message with those words
@@ -21,6 +22,7 @@ from pathlib import Path
 
 MESSAGES = Path.home() / "Library/Messages/chat.db"
 CONTACTS = Path.home() / "Library/Application Support/AddressBook/Sources"
+SWITCH = Path.home() / ".usc-kit/texts-on"
 EPOCH = 978307200  # Messages counts from 2001, not 1970
 
 
@@ -70,6 +72,8 @@ class Texts:
     def __init__(self):
         if sys.platform != "darwin":
             stop("this reads iMessage, so it only works on a Mac.")
+        if not SWITCH.exists():
+            stop("reading texts is off. If the student wants it, they can turn it on with: texts on")
         try:
             self.db = sqlite3.connect(f"{MESSAGES.as_uri()}?mode=ro", uri=True)
             self.db.execute("select 1 from message limit 1")
@@ -192,9 +196,19 @@ def main():
         p.add_argument("--days", type=int, default=days)
         p.add_argument("--limit", type=int, default=200)
         p.add_argument("--json", action="store_true")
+    for name in ("on", "off"):
+        sub.add_parser(name)
     args = ap.parse_args()
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
+    if args.cmd in ("on", "off"):
+        if args.cmd == "on":
+            SWITCH.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            SWITCH.write_text("")
+        elif SWITCH.exists():
+            SWITCH.unlink()
+        print(f"Reading texts is {args.cmd}.")
+        return
     rows, show = args.run(Texts(), args)
     if args.json:
         print(json.dumps([{k: v for k, v in r.items() if k != "id"} for r in rows], indent=1, ensure_ascii=False))

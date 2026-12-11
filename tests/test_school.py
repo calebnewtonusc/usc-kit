@@ -121,6 +121,8 @@ class Tools(unittest.TestCase):
         db.execute("insert into message values (1, ?, 0, null, ?, 1, 0)", (now, blob))
         db.execute("insert into message values (2, ?, 1, 'here https://example.com/deck', null, 0, 0)", (now + 10 ** 9,))
         db.close()
+        self.assertIn("is off", self.run_tool("texts.py", "read", "group 3").stderr)
+        self.run_tool("texts.py", "on")
         self.assertIn("+13105550100: I'll do the deck", self.run_tool("texts.py", "read", "group 3").stdout)
         self.assertIn("me: https://example.com/deck", self.run_tool("texts.py", "links", "group").stdout)
         self.assertIn("deck", self.run_tool("texts.py", "search", "DECK").stdout)

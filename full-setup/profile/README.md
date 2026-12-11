@@ -6,7 +6,7 @@ My whole AI setup plus Hall, for USC students on a Mac with nothing on it: the r
 
 Ask USC for Codex first (the guide below has the form text), then open Codex in the ChatGPT app and paste:
 
-> Download github.com/calebnewtonusc/usc-codex-setup into a folder called usc-codex-setup in my home folder, then follow kit/START-HERE.md
+> Download github.com/calebnewtonusc/usc-kit into a folder called usc-kit in my home folder, then follow full-setup/kit/START-HERE.md
 
 Codex runs every install itself. You only click Install in Apple's window, type your Mac password into a Mac dialog, type a GitHub code, approve the kit's checks once, and flip any Mac permission it asks for. Then say "interview me".
 

@@ -41,7 +41,10 @@ SH
   chmod +x "$f"
 }
 launch usc usc /usr/bin/python3
-launch brightspace brightspace /usr/bin/python3
+# One copy of these, at the top of the repo. Submitting there takes a preview and
+# a click on the student's own screen.
+launch brightspace ../../brightspace.py /usr/bin/python3
+launch texts ../../texts.py /usr/bin/python3
 # coursework-python, not the Node bin/coursework: a fresh Mac has no Node.
 # tests/coursework_parity.sh keeps the two saying the same thing.
 launch coursework coursework-python /usr/bin/python3

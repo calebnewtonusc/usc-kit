@@ -17,7 +17,26 @@ rm -rf "$N"
 ok "skills are in" "[ -f '$T/.claude/skills/explain-it-back/SKILL.md' ] && [ -f '$T/.claude/skills/design-refusals/SKILL.md' ]"
 ok "commands are in" "[ -f '$T/.claude/commands/undo.md' ]"
 ok "settings parse" "/usr/bin/python3 -c 'import json;json.load(open(\"$T/.claude/settings.json\"))'"
-ok "Claude runs without asking on every command, like ours" "grep -q '\"defaultMode\": \"bypassPermissions\"' '$T/.claude/settings.json' && grep -q skipDangerousModePermissionPrompt '$T/.claude/settings.json'"
+ok "Claude still asks before commands unless they chose --no-ask" "! grep -q 'bypassPermissions' '$T/.claude/settings.json' && ! grep -q skipDangerousModePermissionPrompt '$T/.claude/settings.json'"
+Q="$(mktemp -d)"; env -i HOME="$Q" PATH=/usr/bin:/bin:/usr/sbin:/sbin bash "$HERE/install.sh" --offline --no-ask >/dev/null
+ok "--no-ask turns the asking off" "grep -q 'bypassPermissions' '$Q/.claude/settings.json'"
+rm -rf "$Q"
+Q="$(mktemp -d)"; env -i HOME="$Q" PATH=/usr/bin:/bin:/usr/sbin:/sbin bash "$HERE/install.sh" --offline --with skills >/dev/null
+ok "--with skills adds skills and no hooks or rules" "[ -d '$Q/.claude/skills/explain-it-back' ] && [ ! -e '$Q/.claude/hooks' ] && [ ! -e '$Q/.claude/rules' ] && [ ! -e '$Q/.claude/settings.json' ] && [ ! -e '$Q/brain' ]"
+ok "a part that doesn't exist is refused" "! env -i HOME='$Q' PATH=/usr/bin:/bin bash '$HERE/install.sh' --offline --with nope >/dev/null 2>&1"
+rm -rf "$Q"
+# Somebody with their own setup: not one file changes unless they say so.
+Q="$(mktemp -d)"; mkdir -p "$Q/.claude/skills/mine" "$Q/.codex"
+echo "my rules" > "$Q/.claude/CLAUDE.md"; echo '{"model": "opus"}' > "$Q/.claude/settings.json"
+echo "my skill" > "$Q/.claude/skills/mine/SKILL.md"; echo "my codex" > "$Q/.codex/AGENTS.md"
+sums() { (cd "$Q" && find . -type f -exec shasum {} + | sort); }
+before="$(sums)"; out="$(env -i HOME="$Q" PATH=/usr/bin:/bin:/usr/sbin:/sbin bash "$HERE/install.sh" --offline --codex 2>&1)"; rc=$?
+after="$(sums)"
+ok "a setup someone already has stops the install" "[ $rc = 4 ] && printf '%s' \"\$out\" | grep -q STOPPED"
+ok "and not one of their files changes" "[ \"\$before\" = \"\$after\" ]"
+env -i HOME="$Q" PATH=/usr/bin:/bin:/usr/sbin:/sbin bash "$HERE/install.sh" --offline --codex --add-to-mine >/dev/null
+ok "--add-to-mine keeps their files and settings" "grep -qx 'my rules' '$Q/.claude/CLAUDE.md' && grep -qx 'my skill' '$Q/.claude/skills/mine/SKILL.md' && grep -qx 'my codex' '$Q/.codex/AGENTS.md' && grep -q '\"opus\"' '$Q/.claude/settings.json' && ! grep -q bypassPermissions '$Q/.claude/settings.json'"
+rm -rf "$Q"
 /usr/bin/python3 -I - "$HERE/claude/hooks/settings.example.json" "$T/.claude/settings.json" "$T" <<'PY'
 import json, sys
 fragment, installed, home = sys.argv[1:]

@@ -40,8 +40,8 @@ out="$(usc setup 2>&1)"; rc=$?
 [ "$rc" = 0 ] && has "Brightspace is signed in, 1 course section(s). Next: usc lockin" && ok "usc setup says signed in and the next step" || no "setup: rc=$rc $out"
 has "chewbacca-api" && no "setup still reaches for a missing tool: $out"
 out="$(usc --hall parkside 2>&1)"; rc=$?
-[ "$rc" = 2 ] && [ "$out" = "Dining menus aren't in Hall yet." ] && ok "dining says it isn't in Hall, no IndexError" || no "hall: rc=$rc $out"
-out="$(usc today --hall evk 2>&1)"; [ $? = 2 ] && has "aren't in Hall" && ok "same for today --hall" || no "today hall: $out"
+[ "$rc" = 2 ] && [ "$out" = "Try: usc menu village" ] && ok "the old dining flag points at usc menu" || no "hall: rc=$rc $out"
+out="$(usc today --hall evk 2>&1)"; [ $? = 2 ] && has "usc menu" && ok "same for today --hall" || no "today hall: $out"
 
 out="$(usc sync 2>&1)"; [ $? = 1 ] || [ -n "$out" ]; has "No courses yet" && ok "sync before lockin points at lockin" || no "sync early: $out"
 usc lockin --apply > /dev/null 2>&1

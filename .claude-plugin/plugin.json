@@ -1,13 +1,13 @@
 {
   "name": "school",
-  "version": "2.0.0",
-  "description": "School with an AI that knows your classes: Brightspace, syllabuses, studying, group projects, memory, and USC dining, gym, rooms and classes.",
+  "version": "2.1.0",
+  "description": "For USC students: an AI that knows your classes. Brightspace, syllabuses, studying, group projects, memory, and dining, gym, study rooms and classes.",
   "author": {
     "name": "Caleb Newton",
     "url": "https://github.com/calebnewtonusc"
   },
-  "homepage": "https://github.com/calebnewtonusc/school-kit",
-  "repository": "https://github.com/calebnewtonusc/school-kit",
+  "homepage": "https://github.com/calebnewtonusc/usc-kit",
+  "repository": "https://github.com/calebnewtonusc/usc-kit",
   "license": "MIT",
   "keywords": [
     "brightspace",

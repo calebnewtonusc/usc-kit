@@ -5,7 +5,7 @@ brightspace: your own Brightspace courses from the terminal, for you or your AI.
 Everything reads except submit and post. Those two print a preview and a code,
 and send nothing until you run them again with that code.
 
-  brightspace login ADDRESS               sign in, in a browser window it opens.
+  brightspace login                       sign in, in a browser window it opens.
                                           On a Mac with Chrome signed in to
                                           Brightspace you can skip this
   brightspace logout                      forget that sign-in
@@ -36,7 +36,7 @@ words from the name. Two matches print both and stop. It never guesses.
 
 Needs Python 3.9 or newer, and Chrome or Edge. No packages to install.
 
-  BRIGHTSPACE_HOST      your school's address, if you use more than one
+  BRIGHTSPACE_HOST      another school's address, if you take classes there too
   BRIGHTSPACE_PROFILE   on a Mac, the Chrome profile to read, e.g. "Profile 1"
 """
 import argparse
@@ -64,7 +64,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote
 
-HOME = Path.home() / ".school-kit"
+HOME = Path.home() / ".usc-kit"
+USC = "brightspace.usc.edu"
 CHROME = Path.home() / "Library/Application Support/Google/Chrome"
 SESSION_COOKIES = ("d2lSessionVal", "d2lSecureSessionVal")
 # Versions these calls were checked against. A school without one gets its latest.
@@ -136,9 +137,9 @@ def find_session():
             if best is None or used > best[0]:
                 best = (used, host, db)
     if best is None:
-        where = want_host or "your school's Brightspace"
+        where = want_host or "Brightspace"
         stop(f"no Chrome profile on this Mac is signed in to {where}. "
-             "Sign in there in Chrome, then rerun. Or run: brightspace login ADDRESS")
+             "Sign in there in Chrome, then rerun. Or run: brightspace login")
     return host_only(best[1]), best[2]
 
 
@@ -339,10 +340,7 @@ def saved_session():
 
 
 def cmd_login(args):
-    said = args.address or os.environ.get("BRIGHTSPACE_HOST") or (saved_session() or [None])[0]
-    if not said:
-        stop("say your school's Brightspace address, e.g. brightspace login brightspace.example.edu")
-    host = host_only(said)
+    host = host_only(args.address or os.environ.get("BRIGHTSPACE_HOST") or USC)
     versions = pick_versions(json.loads(request(host, "/d2l/api/versions/")))
 
     def works(cookies):
@@ -380,7 +378,7 @@ OPENER = urllib.request.build_opener(NoRedirect)
 
 def request(host, path, cookies=None, timeout=30, body=None, extra=None):
     """A read, or a write when it's handed a body. Only send() hands it one."""
-    headers = {"User-Agent": "school-kit", **(extra or {})}
+    headers = {"User-Agent": "usc-kit", **(extra or {})}
     if cookies:
         headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
     try:
@@ -413,6 +411,26 @@ def pick_versions(products):
     return out
 
 
+class Pretend:
+    """Answers from a file of {path: reply} and never touches the network. For tests."""
+    host, db = USC, None
+
+    def __init__(self, file):
+        self.pages = {re.sub(r"^/(le|lp)/\d+\.\d+/", r"/\1/", k): v
+                      for k, v in json.loads(Path(file).read_text(encoding="utf-8")).items()}
+
+    def raw(self, path, timeout=0):
+        page = self.pages.get(re.sub(r"^(?:/d2l/api)?/(le|lp)/\d+\.\d+/", r"/\1/", path))
+        if page is None:
+            raise Forbidden(path)
+        if isinstance(page, dict) and set(page) == {"base64"}:
+            return base64.b64decode(page["base64"])
+        return json.dumps(page).encode()
+
+    def get(self, path):
+        return json.loads(self.raw(path))
+
+
 class Client:
     def __init__(self):
         saved = saved_session()
@@ -422,7 +440,7 @@ class Client:
             self.host, self.db = find_session()
             self.cookies = chrome_cookies(self.host, self.db)
         else:
-            stop("not signed in yet. Run: brightspace login ADDRESS (your school's Brightspace address)")
+            stop("not signed in yet. Run: brightspace login")
         self.versions = pick_versions(json.loads(request(self.host, "/d2l/api/versions/")))
 
     def raw(self, path, timeout=120):
@@ -1082,11 +1100,11 @@ def ics(rows):
     def esc(t):
         return re.sub(r"([\\;,])", r"\\\1", t)
     stamp = f"{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}"
-    out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//school-kit//EN", "X-WR-CALNAME:Brightspace"]
+    out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//usc-kit//EN", "X-WR-CALNAME:Brightspace"]
     for r in rows:
         at = f"{when(r['due']).astimezone(dt.timezone.utc):%Y%m%dT%H%M%SZ}"
         # The same id every time, so importing again moves an event and never doubles it.
-        out += ["BEGIN:VEVENT", f"UID:{r['course_id']}-{r['kind']}-{r['id']}@school-kit",
+        out += ["BEGIN:VEVENT", f"UID:{r['course_id']}-{r['kind']}-{r['id']}@usc-kit",
                 f"DTSTAMP:{stamp}", f"DTSTART:{at}", f"DTEND:{at}",
                 f"SUMMARY:{esc(r['course'] + ': ' + r['name'])}",
                 "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Due soon", "TRIGGER:-P1D", "END:VALARM", "END:VEVENT"]
@@ -1197,6 +1215,8 @@ def approved(args, what, question):
 
 
 def send(client, path, body, kind):
+    if isinstance(client, Pretend):
+        stop("this is a pretend school, so nothing was sent.")
     token = json.loads(request(client.host, "/d2l/lp/auth/xsrf-tokens", client.cookies))["referrerToken"]
     try:
         return request(client.host, api_path(path, client.versions), client.cookies, 120, body,
@@ -1444,7 +1464,8 @@ def main(argv=None):
         if args.run in (cmd_login, cmd_logout):
             args.run(args)
         else:
-            args.run(Client(), args)
+            pretend = os.environ.get("BRIGHTSPACE_FIXTURE")
+            args.run(Pretend(pretend) if pretend else Client(), args)
     except Forbidden:
         stop("the course hides that from students")
     except urllib.error.HTTPError as err:

@@ -11,6 +11,8 @@ here; everything else goes to chewbacca-usc, the file shared with Chewbacca.
   usc add <course> <name> <date>  add work Brightspace doesn't know about
   usc sync [--apply]           new work and finished dropboxes from Brightspace
   usc setup                    check that Brightspace is signed in
+  usc menu, gym, rooms, classes, sections, prof, events, clubs, find, map
+                               look something up on campus
 
 Runs on stock python3. Reads the ledger through bin/coursework-python, so a
 date or a status means the same thing here as in `coursework due`.
@@ -31,6 +33,8 @@ sys.dont_write_bytecode = True
 ROOT = Path(os.environ.get("CHEWBACCA_ROOT") or Path(__file__).resolve().parent.parent)
 CONFIG = Path(os.environ.get("CHEWBACCA_USC_CONFIG") or Path.home() / ".hall" / "usc.json")
 OWN = ("today", "week", "done", "hours", "add", "sync", "setup")
+# Campus lookups live in one file at the top of the repo.
+CAMPUS = ("menu", "gym", "rooms", "classes", "sections", "prof", "events", "clubs", "find", "map")
 
 # Guessed, never measured: no student has logged real hours against these yet.
 # Every one prints with a ~ so nobody takes it for a fact, and `usc hours`
@@ -770,9 +774,15 @@ def main():
     # doesn't ship, so `usc --hall parkside` printed "no answer (IndexError)" for
     # lunch on a real run, 2026-11-05.
     if "--hall" in args:
-        print("Dining menus aren't in Hall yet.", file=sys.stderr)
+        print("Try: usc menu village", file=sys.stderr)
         return 2
     cmd = args[0] if args else "today"
+    if cmd in CAMPUS:
+        campus = ROOT.parent / "usc.py"
+        if not campus.is_file():
+            print("That needs the whole usc-kit folder: github.com/calebnewtonusc/usc-kit", file=sys.stderr)
+            return 2
+        return subprocess.run([sys.executable, str(campus), *argv]).returncode
     if cmd == "lockin" or cmd == "grades":
         keychain_note()
     if cmd not in OWN:

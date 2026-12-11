@@ -29,7 +29,7 @@ tree() { (cd "$HOME/coursework" && find . -type f -exec cksum {} + | sort); }
 # ── 1. Install puts usc, coursework, brightspace, hall on PATH and nothing else
 PATH=/usr/bin:/bin:/usr/sbin:/sbin bash "$ROOT/install.sh" > "$T/install.log" 2>&1 || no "install.sh failed: $(cat "$T/install.log")"
 export PATH="$T/fake:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-[ "$(ls "$HOME/.local/bin" | tr '\n' ' ')" = "brightspace coursework hall meeting-live room-capture usc " ] && ok "1. install adds exactly usc, coursework, brightspace and hall" || no "1. installed: $(ls "$HOME/.local/bin")"
+[ "$(ls "$HOME/.local/bin" | tr '\n' ' ')" = "brightspace coursework hall texts usc " ] && ok "1. install adds exactly usc, coursework, brightspace and hall" || no "1. installed: $(ls "$HOME/.local/bin")"
 missing=1; for tool in node npm brew chewbacca; do command -v "$tool" > /dev/null && { missing=0; no "1. $tool is reachable, so this isn't a fresh Mac"; }; done
 [ "$missing" = 1 ] && ok "1. no Node, Homebrew or Chewbacca to lean on"
 

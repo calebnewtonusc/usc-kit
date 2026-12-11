@@ -24,6 +24,8 @@ hall = os.path.dirname(os.path.abspath(kit))
 
 
 def word_is_real(word):
+    if word.startswith("--"):
+        return command_is_real(word)
     return (os.path.exists(os.path.join(bin_dir, word))
             or os.path.isdir(os.path.join(kit, "claude", "skills", word))
             or os.path.exists(os.path.join(kit, word))

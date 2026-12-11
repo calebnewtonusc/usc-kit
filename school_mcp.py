@@ -23,9 +23,8 @@ CONFIRM = {"type": "string", "description": "Leave this out the first time. That
 
 # name: (script, command, description, positional arguments, options). "*" marks a required one.
 TOOLS = {
-    "brightspace_sign_in": ("brightspace.py", "login", "Open a browser window where the student signs in to their school's "
-                            "Brightspace themselves. Never ask for their password.", {"address": {
-                                "type": "string", "description": "Like brightspace.usc.edu. Needed the first time."}}, {}),
+    "brightspace_sign_in": ("brightspace.py", "login", "Open a browser window where the student signs in to USC's "
+                            "Brightspace themselves. Never ask for their password.", {}, {}),
     "brightspace_due": ("brightspace.py", "due", "Assignments and quizzes coming up, plus recent ones not turned in. Only "
                         "covers Brightspace: exams and readings may be only in the syllabus.", {}, {"days": I}),
     "brightspace_courses": ("brightspace.py", "courses", "Current courses and their ids.", {}, {}),

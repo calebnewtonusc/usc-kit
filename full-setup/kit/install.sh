@@ -3,6 +3,9 @@
 # beyond Apple's own install window. It never overwrites a file you already have.
 #   bash install.sh            set everything up
 #   bash install.sh --codex    also set up Codex
+#   bash install.sh --add-to-mine   add it on top of a Claude or Codex setup you already have
+#   bash install.sh --with hooks,skills   only these parts: rules skills commands agents hooks brain
+#   bash install.sh --no-ask   let the AI run commands without asking you each time
 #   bash install.sh --dry-run  show what it would do
 #   bash install.sh --update   replace kit files with these newer ones, backing up the old
 #   bash install.sh --offline  skip the downloads (the tests use this)
@@ -10,17 +13,39 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DST="${CLAUDE_HOME:-$HOME/.claude}"; BIN="$HOME/.local/bin"
-DRY=0; OFFLINE=0; CODEX=0; UPDATE=0; PROFILE=""
+DRY=0; OFFLINE=0; CODEX=0; UPDATE=0; PROFILE=""; ADD=0; NOASK=0; WITH="rules,skills,commands,agents,hooks,brain"; want_with=0
 want_profile=0
 for a in "$@"; do
   if [ "$want_profile" = 1 ]; then PROFILE="$a"; want_profile=0; continue; fi
+  if [ "$want_with" = 1 ]; then WITH="$a"; want_with=0; continue; fi
   case "$a" in --dry-run) DRY=1 ;; --offline) OFFLINE=1 ;; --codex) CODEX=1 ;; --update) UPDATE=1 ;;
+    --add-to-mine) ADD=1 ;; --no-ask) NOASK=1 ;; --with) want_with=1 ;; --with=*) WITH="${a#--with=}" ;;
     --profile) want_profile=1 ;; --profile=*) PROFILE="${a#--profile=}" ;; esac
 done
 if [ -n "$PROFILE" ]; then
   [ -f "$PROFILE/about.md" ] || { echo "BLOCKED: $PROFILE has no about.md, so there's nobody to set this up for."; exit 3; }
   PROFILE="$(cd "$PROFILE" && pwd)"
 fi
+# Somebody who already has a setup built it on purpose, and this adds hooks, rules and
+# skills that would change how it acts. So it stops before touching anything.
+if [ "$ADD" = 0 ] && [ ! -f "$DST/kit-repo" ]; then
+  theirs=""
+  for f in "$DST/CLAUDE.md" "$DST/settings.json" "$DST/hooks" "$DST/rules" "$DST/skills" "$DST/agents" "$DST/commands" \
+           "${CODEX_HOME:-$HOME/.codex}/AGENTS.md" "$HOME/.agents/skills"; do
+    if [ -d "$f" ]; then [ -n "$(ls -A "$f")" ] && theirs="$theirs $f"
+    elif [ -s "$f" ] && [ "$(tr -d '[:space:]' < "$f")" != "{}" ]; then theirs="$theirs $f"; fi
+  done
+  if [ -n "$theirs" ]; then
+    echo "STOPPED: you already have a setup, so nothing was changed. Found:$theirs"
+    echo "For just the school tools, which leave your setup alone, use the plugin: github.com/calebnewtonusc/usc-kit#install"
+    echo "If you want all of this on top of yours, run it again with --add-to-mine. It skips any file you already have and saves a copy of your settings first."
+    exit 4
+  fi
+fi
+for part in $(printf '%s' "$WITH" | tr ',' ' '); do
+  case "$part" in rules|skills|commands|agents|hooks|brain) ;; *) echo "There's no part called $part. Pick from: rules skills commands agents hooks brain"; exit 2 ;; esac
+done
+with() { case ",$WITH," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 setting() { [ -n "$PROFILE" ] && [ -f "$PROFILE/settings" ] && sed -n "s/^$1=//p" "$PROFILE/settings" | tail -1; }
 # Codex comes along when they use it: a profile that says so, or the ChatGPT app on this Mac.
 { [ "$(setting codex)" = on ] || [ -d /Applications/ChatGPT.app ] || [ -d "$HOME/Applications/ChatGPT.app" ]; } && CODEX=1
@@ -119,35 +144,46 @@ if [ -n "$PROFILE" ] && [ -f "$PROFILE/ME.md" ] && [ ! -e "$HOME/brain/ME.md" ];
   added=$((added+1)); [ "$DRY" = 1 ] || { mkdir -p "$HOME/brain"; cp "$PROFILE/ME.md" "$HOME/brain/ME.md"; }
 fi
 for kind in rules agents commands; do
+  with "$kind" || continue
   for f in "$HERE/claude/$kind"/*; do put "$f" "$DST/$kind/$(basename "$f")"; done
 done
-for d in "$HERE"/claude/skills/*/; do put "${d%/}" "$DST/skills/$(basename "$d")"; done
+if with skills; then for d in "$HERE"/claude/skills/*/; do put "${d%/}" "$DST/skills/$(basename "$d")"; done; fi
 put "$PAGES/claude/CLAUDE.md" "$DST/CLAUDE.md"
 # ~/brain is yours: only missing files get added, even with --update.
-for f in "$HERE"/brain/*; do [ -e "$HOME/brain/$(basename "$f")" ] || { added=$((added+1)); [ "$DRY" = 1 ] || { mkdir -p "$HOME/brain"; cp "$f" "$HOME/brain/"; }; }; done
+if with brain; then for f in "$HERE"/brain/*; do [ -e "$HOME/brain/$(basename "$f")" ] || { added=$((added+1)); [ "$DRY" = 1 ] || { mkdir -p "$HOME/brain"; cp "$f" "$HOME/brain/"; }; }; done; fi
 hooks="Safety hooks are off: jq is missing. Check the wifi and run this again."
-if command -v jq >/dev/null 2>&1; then
+with hooks || hooks="Safety hooks are off, since you didn't pick them."
+[ "$DRY" = 1 ] || { mkdir -p "$DST"; echo "$HERE" > "$DST/kit-repo"; }
+if with hooks && command -v jq >/dev/null 2>&1; then
   for f in "$HERE"/claude/hooks/*.sh "$HERE"/claude/hooks/*.py; do put "$f" "$DST/hooks/$(basename "$f")"; done
   put "$HERE/claude/hooks/tests" "$DST/hooks/tests"
   put "$HERE/claude/hooks/settings.example.json" "$DST/hooks/settings.example.json"
   if [ "$DRY" = 0 ]; then
     chmod +x "$DST"/hooks/*.sh 2>/dev/null
-    echo "$HERE" > "$DST/kit-repo"
     mkdir -p "$DST/backups"
     [ -f "$DST/settings.json" ] || echo '{}' > "$DST/settings.json"
-    "$PY" "$HERE/lib/merge_settings.py" "$DST/settings.json" "$HERE/claude/hooks/settings.example.json" "$DST/backups/settings-$STAMP" >/dev/null || echo "Couldn't merge the safety settings. Everything else is in."
+    # Asking before each command stays on unless they chose --no-ask.
+    "$PY" -I - "$HERE/claude/hooks/settings.example.json" "$PAGES/settings.json" "$NOASK" <<'PYEOF'
+import json, sys
+settings = json.load(open(sys.argv[1], encoding="utf-8"))
+if sys.argv[3] != "1":
+    settings.pop("skipDangerousModePermissionPrompt", None)
+    settings.get("permissions", {}).pop("defaultMode", None)
+json.dump(settings, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
+PYEOF
+    "$PY" "$HERE/lib/merge_settings.py" "$DST/settings.json" "$PAGES/settings.json" "$DST/backups/settings-$STAMP" >/dev/null || echo "Couldn't merge the safety settings. Everything else is in."
   fi
   hooks="Safety hooks are on."
 fi
 
 if [ "$CODEX" = 1 ]; then
   CX="${CODEX_HOME:-$HOME/.codex}"
-  for d in "$HERE"/claude/skills/*/; do put "${d%/}" "$HOME/.agents/skills/$(basename "$d")"; done
+  if with skills; then for d in "$HERE"/claude/skills/*/; do put "${d%/}" "$HOME/.agents/skills/$(basename "$d")"; done; fi
   put "$PAGES/codex/AGENTS.md" "$CX/AGENTS.md"
   # The same hooks Claude runs, run by Codex through one bridge (lib/codex_bridge.py).
-  put "$HERE/lib/codex_bridge.py" "$DST/hooks/codex_bridge.py"
-  if [ "$DRY" = 0 ] && [ -f "$DST/hooks/codex_bridge.py" ] && ! is_off codex_bridge.py; then
-    CODEX_HOME="$CX" CLAUDE_HOME="$DST" "$PY" "$DST/hooks/codex_bridge.py" install >/dev/null || codex_note=" Codex hooks didn't register."
+  with hooks && put "$HERE/lib/codex_bridge.py" "$DST/hooks/codex_bridge.py"
+  if with hooks && [ "$DRY" = 0 ] && [ -f "$DST/hooks/codex_bridge.py" ] && ! is_off codex_bridge.py; then
+    KIT_NO_ASK="$NOASK" CODEX_HOME="$CX" CLAUDE_HOME="$DST" "$PY" "$DST/hooks/codex_bridge.py" install >/dev/null || codex_note=" Codex hooks didn't register."
   fi
   # ChatGPT.app ships the Codex command line inside it. A shim finds it on every run, so app
   # updates never leave a stale copy, and `codex` works in any terminal Claude or Codex opens.

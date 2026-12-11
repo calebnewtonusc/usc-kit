@@ -96,31 +96,21 @@ session renews itself from Chrome:
   (`brightspace due --days 30` for dropboxes, `brightspace discuss <course>
   <topic> --json` filtered to the student's own name for boards), never from the ledger,
   which can list items OVERDUE that were all posted.
-- Every `<ou>` below takes a course name (WRIT, writ-150, "BISC 101"), every
-  `<folderId>` a dropbox name and `<forum> <topic>` a topic name, resolved
-  from a cache with no call: `brightspace post WRIT "Topic Ideas for WP3"
-  --subject S --body-file F`. Two matches stop with both listed. Never look ids
-  up by hand first; `brightspace map` refreshes the cache and writes each
-  course's `org_unit_id` into its ledger yml
-- Hand something in: `brightspace submit <ou> <folderId> <file>...`. It finds
-  the student's own group for a group dropbox, uploads headless, and proves it
-  from the submission list (name and byte size). `--dry-run` says where it
-  would go. Only on the user's word about THAT assignment, and the submit gate
-  still applies
-  A second submit to a GROUP dropbox that already holds a file can time out on
-  its Submit button, and a two-file call can raise the same timeout after the first file
-  landed. Submit every file for a group dropbox in the first call, then read
-  `brightspace files <ou> <folderId>` to see which actually went in; the
-  exception alone doesn't say.
+- Courses, assignments and topics all go by name (WRIT, "BISC 101", "rough draft").
+  Two matches stop with both listed. Never look ids up by hand first
+- Hand something in: `brightspace submit <course> <assignment> <file>...`, only on
+  the student's word about THAT assignment. The first run is a preview with a code.
+  Show them all of it, wait for their yes, then add `--confirm CODE`. They click a
+  popup on their own screen and it checks Brightspace's list. It finds their group
+  by itself. Put every file for a group in the same command
 - Pull files down: `brightspace files <ou> <folderId>` (the brief's attachments
   plus everything submitted), `brightspace content <ou>` (every Content file in
   module folders, links in links.tsv), `brightspace feedback <ou> <folderId>`
   (grade, comments, feedback files)
-- Discussions: `brightspace discuss <ou>` lists forums and topics,
-  `brightspace discuss <ou> <forum> <topic>` reads the posts, and
-  `brightspace post <ou> <forum> <topic> --subject S --body-file F` posts,
-  then reads the post back from Brightspace and prints it (`--dry-run` only
-  resolves and stops). Never post to a real topic as a test
+- Discussions: `brightspace discuss <course>` lists topics, and
+  `brightspace discuss <course> <topic>` reads the posts. `brightspace post
+  <course> <topic> --subject S --body-file F` works like submit: a preview, their
+  yes, then `--confirm CODE` and their click. Never post to a real topic as a test
 - Anything else: `brightspace get /le/1.75/<ou>/<path>`
 - An assignment brief (the dropbox instructions, with its Google Doc template
   links and attachments): `brightspace get /le/1.99/<ou>/dropbox/folders/<folderId>`,
@@ -158,7 +148,7 @@ session renews itself from Chrome:
 Course nicknames: read `aliases:` in each ledger file before searching. A short nickname
 can match another course's slides first ("POD" can mean a course or "points of difference").
 
-Never call a dropbox upload BLOCKED before trying `brightspace submit --dry-run`. It usually
+Never call a dropbox upload BLOCKED before trying `brightspace submit`. It usually
 only needs one Brightspace sign-in, then the submit lands.
 
 Never-dos:

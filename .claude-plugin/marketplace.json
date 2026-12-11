@@ -1,9 +1,9 @@
 {
-  "name": "school-kit",
+  "name": "usc-kit",
   "owner": {
     "name": "Caleb Newton"
   },
-  "description": "School tools for Claude, from a USC student.",
+  "description": "AI tools for USC students, from a USC student.",
   "plugins": [
     {
       "name": "school",

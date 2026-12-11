@@ -1,6 +1,6 @@
 ---
 name: brightspace
-description: Read the user's own Brightspace (D2L) courses. Use when they ask what's due, whether they turned something in, what an assignment asks for, their grades or a grader's comments, what a professor announced, to pull slides, linked Google files or lecture captions, or to submit an assignment or post to a discussion. Also before helping with any assignment that lives on Brightspace.
+description: Read the user's own USC Brightspace courses. Use when they ask what's due, whether they turned something in, what an assignment asks for, their grades or a grader's comments, what a professor announced, to pull slides, linked Google files or lecture captions, or to submit an assignment or post to a discussion. Also before helping with any assignment that lives on Brightspace.
 allowed-tools: Bash(brightspace login *), Bash(brightspace login), Bash(brightspace logout *), Bash(brightspace logout), Bash(brightspace whoami *), Bash(brightspace whoami), Bash(brightspace courses *), Bash(brightspace courses), Bash(brightspace due *), Bash(brightspace due), Bash(brightspace grades *), Bash(brightspace grades), Bash(brightspace news *), Bash(brightspace news), Bash(brightspace instructions *), Bash(brightspace instructions), Bash(brightspace feedback *), Bash(brightspace feedback), Bash(brightspace files *), Bash(brightspace files), Bash(brightspace content *), Bash(brightspace content), Bash(brightspace linked *), Bash(brightspace linked), Bash(brightspace transcripts *), Bash(brightspace transcripts), Bash(brightspace discuss *), Bash(brightspace discuss), Bash(brightspace classlist *), Bash(brightspace classlist), Bash(brightspace calendar *), Bash(brightspace calendar), Bash(brightspace reminders *), Bash(brightspace reminders), Bash(brightspace get *), Bash(brightspace get)
 ---
 
@@ -13,10 +13,9 @@ found, run `python "${CLAUDE_PLUGIN_ROOT}/brightspace.py"` instead.
 
 On a Mac it reads the session already in their Chrome, so just run the command
 they need. On Windows and Linux, or if that fails, run
-`brightspace login brightspace.theirschool.edu`. It opens a browser window, they
-sign in there themselves, and it finishes on its own. It waits up to 10 minutes,
-so give it a 10 minute timeout. Ask for the school's address if you don't know
-it. Later sign-ins don't need the address.
+`brightspace login`. It opens a browser window, they sign in with their USC
+account there themselves, and it finishes on its own. It waits up to 10 minutes,
+so give it a 10 minute timeout.
 
 ## Commands
 
