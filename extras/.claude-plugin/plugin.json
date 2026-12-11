@@ -1,0 +1,17 @@
+{
+  "name": "school-extras",
+  "version": "2.0.0",
+  "description": "Skills for the rest of college: research, diagrams, hackathons, getting a draft read, and cutting AI-sounding writing.",
+  "author": {
+    "name": "Caleb Newton",
+    "url": "https://github.com/calebnewtonusc"
+  },
+  "homepage": "https://github.com/calebnewtonusc/claude-brightspace",
+  "repository": "https://github.com/calebnewtonusc/claude-brightspace",
+  "keywords": [
+    "students",
+    "research",
+    "writing",
+    "hackathon"
+  ]
+}

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """
-brightspace: read your own Brightspace courses from the terminal.
-Reads only. It can't submit, post or edit.
+brightspace: your own Brightspace courses from the terminal, for you or your AI.
+
+Everything reads except submit and post. Those two print a preview and a code,
+and send nothing until you run them again with that code.
 
   brightspace login ADDRESS               sign in, in a browser window it opens.
                                           On a Mac with Chrome signed in to
@@ -18,7 +20,15 @@ Reads only. It can't submit, post or edit.
   brightspace files COURSE ITEM           download an assignment's attachments
                                           and the files you submitted
   brightspace content COURSE [--dry-run]  download every file in a course
+  brightspace linked COURSE [--sheets]    download the Google Slides, Docs and
+                                          Sheets your professor linked
+  brightspace transcripts COURSE          captions from Panopto lecture recordings
   brightspace discuss COURSE [TOPIC]      discussion topics, or one topic's posts
+  brightspace classlist COURSE            who's in the class
+  brightspace calendar [--days 60]        due dates as an .ics file for any calendar
+  brightspace reminders [--days 30]       due dates into Apple Reminders (Mac)
+  brightspace submit COURSE ITEM FILE...  hand in files, yours or your group's
+  brightspace post COURSE TOPIC --subject S --body-file F [--reply-to ID]
   brightspace get PATH                    raw JSON, e.g. /le/123456/news/
 
 COURSE is a name or an id (WRIT, "BISC 101", 123456). ITEM and TOPIC are any
@@ -34,6 +44,7 @@ import base64
 import ctypes
 import datetime as dt
 import hashlib
+import io
 import json
 import os
 import re
@@ -46,7 +57,9 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote
@@ -155,14 +168,14 @@ def decrypt_cookie(key, host_key, blob):
     raw = raw[:-raw[-1]]
     # Newer Chrome puts a hash of the host in front of the value.
     digest = hashlib.sha256(host_key.encode()).digest()
-    return (raw[32:] if raw.startswith(digest) else raw).decode("ascii")
+    return (raw[32:] if raw.startswith(digest) else raw).decode()
 
 
-def chrome_cookies(host, db):
-    """The two session cookies for this one host, and nothing else Chrome has."""
-    rows = read_cookie_db(
-        db, "select name, host_key, encrypted_value from cookies"
-            " where name in (?, ?) and host_key in (?, ?)", (*SESSION_COOKIES, host, "." + host))
+def chrome_cookies(host, db, names=SESSION_COOKIES):
+    """This one host's session cookies, and nothing else Chrome has."""
+    rows = [row for row in read_cookie_db(
+        db, "select name, host_key, encrypted_value from cookies where host_key in (?, ?)",
+        (host, "." + host)) if not names or row[0] in names]
     try:
         secret = subprocess.run(
             ["security", "find-generic-password", "-w", "-s", "Chrome Safe Storage"],
@@ -258,7 +271,7 @@ class DevTools:
         self.sock.close()
 
 
-def window_cookies(host, url, works, wait=600, extra=()):
+def window_cookies(host, url, works, wait=600, extra=(), names=SESSION_COOKIES):
     """Open a sign-in window and return its session cookies once works(cookies)."""
     browser = find_browser()
     if not browser:
@@ -284,8 +297,8 @@ def window_cookies(host, url, works, wait=600, extra=()):
         tools = DevTools(int(lines[0]), lines[1])
         while time.time() < until:
             found = {c["name"]: c["value"] for c in tools.call("Storage.getCookies").get("cookies", [])
-                     if c["name"] in SESSION_COOKIES and c["domain"].lstrip(".") == host}
-            if len(found) == 2 and works(found):
+                     if (not names or c["name"] in names) and c["domain"].lstrip(".") == host}
+            if len(found) >= len(names or "1") and works(found):
                 return found
             time.sleep(1)
         stop("nobody signed in for 10 minutes, so the window closed. Rerun when you're ready.")
@@ -345,8 +358,10 @@ def cmd_login(args):
 
 
 def cmd_logout(args):
-    if HOME.exists():
-        shutil.rmtree(HOME)
+    if (HOME / "session.json").exists():
+        (HOME / "session.json").unlink()
+    if (HOME / "browser").exists():
+        shutil.rmtree(HOME / "browser")
     print("Forgot the saved sign-in.")
 
 
@@ -363,13 +378,13 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(NoRedirect)
 
 
-def request(host, path, cookies=None, timeout=30):
-    """One GET. There's no other method in this file."""
-    headers = {"User-Agent": "claude-brightspace"}
+def request(host, path, cookies=None, timeout=30, body=None, extra=None):
+    """A read, or a write when it's handed a body. Only send() hands it one."""
+    headers = {"User-Agent": "claude-brightspace", **(extra or {})}
     if cookies:
         headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
     try:
-        with OPENER.open(urllib.request.Request(f"https://{host}{path}", headers=headers),
+        with OPENER.open(urllib.request.Request(f"https://{host}{path}", data=body, headers=headers),
                          timeout=timeout) as resp:
             return resp.read()
     except urllib.error.HTTPError as err:
@@ -629,9 +644,32 @@ def quizzes(client, ou):
     return rows, ok
 
 
-def cmd_due(client, args):
+def words(text):
+    """Words that identify an assignment: "P2_Labs" and "Project 2 Lab" agree."""
+    text = re.sub(r"\bp(\d+[a-z]?)\b", r"project \1", clean(text).lower().replace("_", " "))
+    skip = {"the", "a", "an", "and", "of", "to", "for", "in", "on"}
+    return {w[:-1] if len(w) > 3 and w.endswith("s") else w
+            for w in re.findall(r"[a-z0-9]+", text) if w not in skip}
+
+
+def semester_names():
+    """Every deadline name in the semester files coursework.py reads, or None."""
+    folder = Path(os.environ.get("COURSEWORK_DIR") or Path.home() / "coursework") / "courses"
+    files = sorted(folder.glob("*.yml"))
+    return [n for f in files for n in re.findall(r'name:\s*"([^"]+)"', f.read_text(encoding="utf-8"))] \
+        if files else None
+
+
+def tracked(name, names):
+    # More than half the words, so "Presentation Topics" isn't covered by
+    # "Final Presentation". That exact mix-up is how I found out late.
+    want = words(name)
+    return any(len(want & words(n)) * 2 > len(want) for n in names)
+
+
+def due_rows(client, days):
     now = dt.datetime.now(dt.timezone.utc)
-    span = dt.timedelta(days=args.days)
+    span = dt.timedelta(days=days)
 
     def read(c):
         rows, hidden, ou = [], [], c["id"]
@@ -666,11 +704,20 @@ def cmd_due(client, args):
         return rows, hidden
 
     rows, hidden = every_course(client, read)
-    rows.sort(key=lambda r: when(r["due"]))
+    names = semester_names()
+    for row in rows:
+        row["in_semester_file"] = None if names is None else tracked(row["name"], names)
+    return sorted(rows, key=lambda r: when(r["due"])), hidden
+
+
+def cmd_due(client, args):
+    now = dt.datetime.now(dt.timezone.utc)
+    rows, hidden = due_rows(client, args.days)
 
     def table(rows):
         for r in rows:
             late = "  PAST DUE" if when(r["due"]) < now else ""
+            late += "  NOT IN YOUR SEMESTER FILE" if r["in_semester_file"] is False else ""
             print(f"{local(r['due'])}  {r['course']:<12} {r['name'][:48]:<48}  {r['status']}{late}")
         if not rows:
             print(f"Nothing with a due date on Brightspace within {args.days} days.")
@@ -867,9 +914,9 @@ def cmd_content(client, args):
         walk(toc.get("Modules"), out)
 
 
-def cmd_discuss(client, args):
+def discussion_topics(client, course):
     topics = []
-    for c in find_courses(client, args.course):
+    for c in find_courses(client, course):
         forums, ok = maybe(client, f"/le/{c['id']}/discussions/forums/")
         if not ok:
             print(f"{c['name']}: hides its discussions", file=sys.stderr)
@@ -878,6 +925,11 @@ def cmd_discuss(client, args):
             for t in maybe(client, base)[0] or []:
                 topics.append({"id": t["TopicId"], "name": clean(t["Name"]), "forum": clean(f["Name"]),
                                "due": t.get("EndDate"), "path": f"{base}{t['TopicId']}/posts/"})
+    return topics
+
+
+def cmd_discuss(client, args):
+    topics = discussion_topics(client, args.course)
     if not args.topic:
         show(topics, args.json, lambda rows: [
             print(f"{t['id']:<9} {t['forum']} / {t['name']}  ({local(t['due'])})") for t in rows]
@@ -895,6 +947,397 @@ def cmd_discuss(client, args):
         if not rows:
             print("No posts. Some topics hide them until you've posted yourself.")
     show(rows, args.json, table)
+
+
+def course_folder(args, c):
+    return Path(args.out).expanduser() / safe_name(f"{c['course']} {c['id']}")
+
+
+GOOGLE = re.compile(r"docs\.google\.com/(presentation|document|spreadsheets)/d/([\w-]{20,})")
+
+
+def google_file(kind, gid):
+    """(name, bytes) of a link-shared Google file, or None when it isn't shared."""
+    tail = {"presentation": "export/pdf", "document": "export?format=pdf"}.get(kind, "export?format=xlsx")
+    try:
+        with urllib.request.urlopen(f"https://docs.google.com/{kind}/d/{gid}/{tail}", timeout=120) as resp:
+            data, header = resp.read(), resp.headers.get("Content-Disposition") or ""
+    except (urllib.error.URLError, TimeoutError):
+        return None
+    if not data.startswith((b"%PDF", b"PK")):
+        return None  # a sign-in page
+    m = re.search(r"filename\*=UTF-8''([^;]+)", header) or re.search(r'filename="([^"]+)"', header)
+    ext = ".pdf" if data.startswith(b"%PDF") else ".xlsx"
+    return safe_name(unquote(m.group(1)) if m else gid + ext), data
+
+
+def cmd_linked(client, args):
+    """Some classes post nothing to Brightspace and link every deck instead."""
+    for c in find_courses(client, args.course):
+        pages = [maybe(client, f"/le/{c['id']}/{p}")[0] for p in ("content/toc", "news/", "dropbox/folders/")]
+        todo, seen = GOOGLE.findall(json.dumps(pages).replace("\\/", "/")), set()
+        out = course_folder(args, c) / "Google files"
+        while todo:
+            kind, gid = todo.pop(0)
+            if gid in seen:
+                continue
+            seen.add(gid)
+            got = google_file(kind, gid)
+            if not got:
+                print(f"not shared with everyone: https://docs.google.com/{kind}/d/{gid}")
+                continue
+            name, data = got
+            if args.sheets and data.startswith(b"PK"):
+                # A class schedule is often one Sheet with every lecture linked in it.
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    for part in z.namelist():
+                        if part.endswith((".rels", ".xml")):
+                            todo += GOOGLE.findall(z.read(part).decode("utf-8", "replace"))
+            dest = out / name
+            if dest.exists() and dest.read_bytes() != data:
+                dest = out / safe_name(f"{gid[:8]} {name}")
+            out.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+            print(f"got     {dest} ({len(data):,} bytes)")
+        if not seen:
+            print(f"{c['name']}: no Google files linked")
+
+
+def captions_text(srt):
+    """An .srt file as plain text, without the numbers and times."""
+    blocks = re.split(r"\n\s*\n", srt.replace("\r", "").strip())
+    return "\n".join(" ".join(b.splitlines()[2:]) for b in blocks
+                     if len(b.splitlines()) > 2 and "[Auto-generated" not in b)
+
+
+def recordings(modules):
+    """{(host, recording id): title} for every Panopto link in a course."""
+    found = {}
+    for m in modules or []:
+        for t in m.get("Topics") or []:
+            hit = re.match(r"https://([^/]*panopto[^/]*)/.*[?&]id=([0-9a-f-]{36})", t.get("Url") or "", re.I)
+            if hit:
+                found[hit.groups()] = clean(t.get("Title"))
+        found.update(recordings(m.get("Modules")))
+    return found
+
+
+def cmd_transcripts(client, args):
+    sessions = {}
+    for c in find_courses(client, args.course):
+        found = recordings((maybe(client, f"/le/{c['id']}/content/toc")[0] or {}).get("Modules"))
+        if not found:
+            print(f"{c['name']}: no Panopto recordings linked")
+        for (host, vid), title in found.items():
+            path = f"/Panopto/Pages/Transcription/GenerateSRT.ashx?id={vid}&language=0"
+            dest = course_folder(args, c) / "Transcripts" / safe_name(title + ".txt")
+            if dest.exists():
+                print(f"have    {dest}")
+                continue
+
+            def works(cookies):
+                try:
+                    request(host, path, cookies)
+                    return True
+                except Expired:
+                    return False
+
+            if host not in sessions:
+                jar = chrome_cookies(host_only(host), client.db, None) if client.db else {}
+                if not jar or not works(jar):
+                    print(f"Opening {host}. Sign in there if it asks.", file=sys.stderr, flush=True)
+                    jar = window_cookies(host, f"https://{host}/Panopto/Pages/Viewer.aspx?id={vid}", works, names=None)
+                sessions[host] = jar
+            srt = request(host, path, sessions[host]).decode("utf-8", "replace")
+            if not re.match(r"\s*\d+\s*\n\d\d:", srt.replace("\r", "")):
+                print(f"no captions: {title}")
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(f"{title}\n\n{captions_text(srt)}\n", encoding="utf-8")
+            print(f"got     {dest}")
+
+
+def cmd_classlist(client, args):
+    people = {}
+    for c in find_courses(client, args.course):
+        rows, ok = maybe(client, f"/le/{c['id']}/classlist/")
+        if not ok:
+            print(f"{c['name']}: hides its classlist from students", file=sys.stderr)
+        for p in rows or []:
+            people[p.get("Identifier")] = {"name": clean(p.get("DisplayName")), "email": clean(p.get("Email")),
+                                           "role": clean(p.get("ClasslistRoleDisplayName"))}
+    show(sorted(people.values(), key=lambda p: p["name"]), args.json, lambda rows: [
+        print(f"{p['name']:<32} {p['role']:<14} {p['email']}") for p in rows])
+
+
+def upcoming(client, days):
+    now = dt.datetime.now(dt.timezone.utc)
+    rows, hidden = due_rows(client, days)
+    if hidden:
+        print("not checked, the course hides it: " + ", ".join(hidden), file=sys.stderr)
+    return [r for r in rows if when(r["due"]) >= now and r["status"] != "submitted"]
+
+
+def ics(rows):
+    def esc(t):
+        return re.sub(r"([\\;,])", r"\\\1", t)
+    stamp = f"{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}"
+    out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//claude-brightspace//EN", "X-WR-CALNAME:Brightspace"]
+    for r in rows:
+        at = f"{when(r['due']).astimezone(dt.timezone.utc):%Y%m%dT%H%M%SZ}"
+        # The same id every time, so importing again moves an event and never doubles it.
+        out += ["BEGIN:VEVENT", f"UID:{r['course_id']}-{r['kind']}-{r['id']}@claude-brightspace",
+                f"DTSTAMP:{stamp}", f"DTSTART:{at}", f"DTEND:{at}",
+                f"SUMMARY:{esc(r['course'] + ': ' + r['name'])}",
+                "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Due soon", "TRIGGER:-P1D", "END:VALARM", "END:VEVENT"]
+    return "\r\n".join(out + ["END:VCALENDAR"]) + "\r\n"
+
+
+def cmd_calendar(client, args):
+    rows = upcoming(client, args.days)
+    dest = Path(args.out).expanduser()
+    dest = dest if dest.suffix == ".ics" else dest / "brightspace.ics"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with open(dest, "w", encoding="utf-8", newline="") as f:
+        f.write(ics(rows))
+    print(f"{len(rows)} due dates in {dest}. Open it, or import it into Google Calendar.")
+
+
+ADD_REMINDER = """
+on run argv
+  set due to current date
+  set day of due to 1
+  set year of due to (item 3 of argv as integer)
+  set month of due to (item 4 of argv as integer)
+  set day of due to (item 5 of argv as integer)
+  set time of due to ((item 6 of argv as integer) * 3600 + (item 7 of argv as integer) * 60)
+  tell application "Reminders"
+    if not (exists list (item 1 of argv)) then make new list with properties {name:(item 1 of argv)}
+    tell list (item 1 of argv) to make new reminder with properties {name:(item 2 of argv), body:"From Brightspace", due date:due}
+  end tell
+end run
+"""
+
+
+def cmd_reminders(client, args):
+    if sys.platform != "darwin":
+        stop("Apple Reminders is only on a Mac. Use: brightspace calendar")
+    log = HOME / "reminders.json"
+    done = set(json.loads(log.read_text())) if log.exists() else set()
+    new = 0
+    for r in upcoming(client, args.days):
+        key = f"{r['course_id']}|{r['id']}|{r['due']}"
+        if key in done:
+            continue
+        new += 1
+        title = f"{r['course']}: {r['name']}"
+        print(f"{'would add' if args.dry_run else 'added'}  {local(r['due'])}  {title}")
+        if args.dry_run:
+            continue
+        at = when(r["due"]).astimezone()
+        subprocess.run(["osascript", "-e", ADD_REMINDER, args.list, title,
+                        *map(str, (at.year, at.month, at.day, at.hour, at.minute))], check=True)
+        done.add(key)
+        HOME.mkdir(parents=True, exist_ok=True, mode=0o700)
+        log.write_text(json.dumps(sorted(done)))
+    print(f"{new} new" if new else "Nothing new to add.")
+
+
+# ---------------------------------------------------------------- submit and post
+
+def approved(args, what):
+    """True only when --confirm holds the code for exactly this submission.
+
+    The code is a hash of everything being sent and what's already there. An AI
+    can't send in one step, a changed file needs a new look, and a code that was
+    used once can't send the same thing twice.
+    """
+    code = hashlib.sha256(json.dumps(what, sort_keys=True).encode()).hexdigest()[:8]
+    if args.confirm == code:
+        return True
+    if args.confirm:
+        stop("that code doesn't match. Something changed since the preview, or it was already used. "
+             "Nothing was sent. Run it again without --confirm.")
+    print(f"\nNOTHING WAS SENT. This is a preview.\n"
+          f"Once the student has read it and said yes, run the same command with --confirm {code}")
+    return False
+
+
+def send(client, path, body, kind):
+    token = json.loads(request(client.host, "/d2l/lp/auth/xsrf-tokens", client.cookies))["referrerToken"]
+    try:
+        return request(client.host, api_path(path, client.versions), client.cookies, 120, body,
+                       {"Content-Type": kind, "X-Csrf-Token": token})
+    except Expired:
+        stop("Brightspace refused it. The assignment may be closed. Nothing was sent.")
+
+
+def cmd_submit(client, args):
+    files = []
+    for f in map(lambda p: Path(p).expanduser(), args.files):
+        if not f.is_file() or not f.stat().st_size:
+            stop(f"{f} is missing or empty")
+        files.append((re.sub(r'["\r\n]', "_", f.name), f.read_bytes()))
+    base = find_folder(client, args.course, args.item)
+    folder = client.get(base)
+    group = None
+    if folder.get("GroupTypeId"):
+        ou, me = base.split("/")[2], int(client.get("/lp/users/whoami")["Identifier"])
+        mine = [g for g in client.get(f"/lp/{ou}/groupcategories/{folder['GroupTypeId']}/groups/")
+                if me in map(int, g.get("Enrollments", []))]
+        if not mine:
+            stop("this is a group assignment and you're not in a group for it")
+        group = mine[0]
+    before = submitted_files(client, base)
+    due = folder.get("DueDate")
+    late = "  PAST DUE" if due and when(due) < dt.datetime.now(dt.timezone.utc) else ""
+    print(f"assignment: {clean(folder.get('Name'))}\ndue: {local(due)}{late}")
+    print(f"handing in as: {'your group, ' + clean(group['Name']) if group else 'you'}")
+    for name, data in files:
+        print(f"file: {name} ({len(data):,} bytes)")
+    for f in before:
+        print(f"already there: {f['name']}, {local(f['date'])}")
+    if not approved(args, [client.host, base, group and group["GroupId"], [f["path"] for f in before],
+                           [(n, hashlib.sha256(d).hexdigest()) for n, d in files]]):
+        return
+    for name, data in files:
+        if group:
+            submit_for_group(client, base, group["GroupId"], name, data)
+            continue
+        mark = os.urandom(16).hex()
+        head = (f"--{mark}\r\nContent-Type: application/json\r\n\r\n" + json.dumps({"Text": "", "Html": None})
+                + f'\r\n--{mark}\r\nContent-Disposition: form-data; name=""; filename="{name}"\r\n'
+                "Content-Type: application/octet-stream\r\n\r\n").encode()
+        send(client, f"{base}/submissions/mysubmissions/", head + data + f"\r\n--{mark}--\r\n".encode(),
+             f"multipart/mixed; boundary={mark}")
+    # Proof is Brightspace's own list, never the answer to the upload.
+    old = {f["path"] for f in before}
+    landed = [f for f in submitted_files(client, base) if f["path"] not in old]
+    for name, _ in files:
+        hit = [f for f in landed if f["name"] == clean(name)]
+        if not hit:
+            stop(f"{name} isn't in Brightspace's list after uploading. Check the assignment page yourself.")
+        print(f"SUBMITTED {name}, {local(hit[-1]['date'])}")
+
+
+# Brightspace has no upload a signed-in student may call for a group, so this
+# uses the real submit page in a hidden browser. It needs Playwright, kept in
+# its own folder and set up the first time.
+GROUP_PAGE = r"""
+async ([name, b64]) => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const c = UI.GetControl('FS_sFiles') || UI.GetControl('FU_sFiles');
+  if (!c) return 'no file control on the submit page';
+  c.OpenDialog();
+  let w, d, node = null;
+  for (let k = 0; k < 30 && !node; k++) {
+    await sleep(1000);
+    const f = [...document.querySelectorAll('iframe')].find(f => f.src.includes('blank.html'));
+    if (!f || !f.contentDocument) continue;
+    w = f.contentWindow; d = f.contentDocument;
+    node = d.querySelector('.d2l-filedrop');
+    if (!node && k % 5 === 0) {
+      const mc = [...d.querySelectorAll('button,a')].find(x => (x.innerText || '').trim() === 'My Computer');
+      if (mc) mc.click();
+    }
+  }
+  if (!node) return 'the Add a File box never opened';
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const file = new w.File([u], name, {type: 'application/octet-stream'});
+  const dt = new w.DataTransfer(); dt.items.add(file);
+  for (const t of ['dragenter', 'dragover', 'drop'])
+    node.dispatchEvent(new w.DragEvent(t, {bubbles: true, cancelable: true, dataTransfer: dt}));
+  for (let k = 0; k < 120 && !(node.d2l_fd_files && node.d2l_fd_files.length); k++) await sleep(1000);
+  if (!(node.d2l_fd_files && node.d2l_fd_files.length)) return 'the upload timed out';
+  const tf = node.d2l_fd_files[node.d2l_fd_files.length - 1];
+  if (String(tf.m_size) !== String(file.size)) return `only ${tf.m_size} of ${file.size} bytes uploaded`;
+  const info = {FileSystemType: tf.m_fileSystemType, FileId: tf.m_id, FileName: tf.m_name,
+                Size: parseInt(tf.m_size), LastModified: 0, Description: '', PreviewUrl: ''};
+  c.TryAppendFile('My Computer', {GetData: k => k === 'file' ? info : null});
+  const cancels = [...document.querySelectorAll('button')].filter(b => b.innerText.trim() === 'Cancel');
+  if (cancels.length > 1) cancels[cancels.length - 1].click();
+  await sleep(1500);
+  return c.GetCount() === 1 ? 'staged' : `expected 1 file on the page, found ${c.GetCount()}`;
+}
+"""
+
+
+def submit_for_group(client, base, group, name, data):
+    home = HOME / "playwright"
+    python = home / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if not (home / "ready").exists():
+        print("setting up group submissions, one time only", file=sys.stderr, flush=True)
+        subprocess.run([sys.executable, "-m", "venv", str(home)], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([str(python), "-m", "pip", "install", "--quiet", "playwright"], check=True,
+                       stdout=subprocess.DEVNULL)
+        (home / "ready").write_text("")
+    _, _, ou, _, _, folder = base.split("/")
+    job = {"host": client.host, "cookies": client.cookies, "name": name, "data": base64.b64encode(data).decode(),
+           "url": f"https://{client.host}/d2l/lms/dropbox/user/folder_submit_files.d2l"
+                  f"?db={folder}&grpid={group}&isprv=0&bp=0&ou={ou}"}
+    # The cookies go over stdin, so they never show up in the process list.
+    done = subprocess.run([str(python), str(Path(__file__).resolve()), "_group_page"], input=json.dumps(job),
+                          text=True, capture_output=True, encoding="utf-8")
+    if done.stdout.strip() != "ok":
+        stop(f"{name} wasn't handed in: {done.stdout.strip() or done.stderr.strip()[-300:]}")
+
+
+def group_page():
+    from playwright.sync_api import sync_playwright
+    job = json.load(sys.stdin)
+    with sync_playwright() as p:
+        for channel in ("chrome", "msedge"):
+            try:
+                browser = p.chromium.launch(channel=channel, headless=True)
+                break
+            except Exception:
+                continue
+        else:
+            return "couldn't find Chrome or Edge"
+        context = browser.new_context()
+        context.add_cookies([{"name": k, "value": v, "domain": job["host"], "path": "/", "secure": True}
+                             for k, v in job["cookies"].items()])
+        page = context.new_page()
+        page.goto(job["url"], wait_until="networkidle", timeout=60000)
+        if "folder_submit_files.d2l" not in page.url:
+            return "the submit page didn't open. The assignment may be closed."
+        staged = page.evaluate(GROUP_PAGE, [job["name"], job["data"]])
+        if staged != "staged":
+            return staged
+        with page.expect_navigation(timeout=120000):
+            page.locator("button", has_text="Submit").first.click()
+        return "ok" if "folder_submit_files_results" in page.url else "Submit didn't finish. Check the page yourself."
+
+
+def cmd_post(client, args):
+    text = Path(args.body_file).expanduser().read_text(encoding="utf-8").strip()
+    if not text:
+        stop(f"{args.body_file} is empty")
+    topic = pick(args.topic, discussion_topics(client, args.course), "topic")
+    me = str(client.get("/lp/users/whoami")["Identifier"])
+    posts = client.get(topic["path"])
+    parent = int(args.reply_to) if args.reply_to else None
+    to = next((p for p in posts if p["PostId"] == parent), None)
+    if parent and not to:
+        stop(f"there's no post {parent} in {topic['name']}")
+    print(f"topic: {topic['forum']} / {topic['name']}")
+    if to:
+        print(f"replying to: {clean(to.get('PostingUserDisplayName'))}, {clean(to.get('Subject'))}")
+    print(f"subject: {args.subject}\n\n{text}")
+    mine = [p["PostId"] for p in posts if str(p.get("PostingUserId")) == me]
+    if not approved(args, [client.host, topic["path"], parent, args.subject, text, mine]):
+        return
+    html = "".join(f"<p>{escape(p.strip(), quote=False).replace(chr(10), '<br>')}</p>"
+                   for p in re.split(r"\n\s*\n", text))
+    made = json.loads(send(client, topic["path"], json.dumps({
+        "ParentPostId": parent, "Subject": args.subject, "IsAnonymous": False,
+        "Message": {"Content": html, "Type": "Html"}}).encode(), "application/json"))
+    back = client.get(f"{topic['path']}{made['PostId']}")
+    print(f"\nPOSTED {made['PostId']} as {clean(back.get('PostingUserDisplayName'))}, {local(back.get('DatePosted'))}")
+    if rich(back.get("Message"))[0].split() != text.split():
+        print("It's up, but it reads back a little different. Don't post it again. Look at it on Brightspace.",
+              file=sys.stderr)
 
 
 def cmd_get(client, args):
@@ -930,6 +1373,29 @@ def main(argv=None):
     content.add_argument("--dry-run", action="store_true")
     add("discuss", cmd_discuss, "course", "topic?")
     add("get", cmd_get, "path", js=False)
+    linked = add("linked", cmd_linked, "course", js=False)
+    linked.add_argument("--out", default=DOWNLOADS)
+    linked.add_argument("--sheets", action="store_true", help="also follow links inside linked Sheets")
+    add("transcripts", cmd_transcripts, "course", js=False).add_argument("--out", default=DOWNLOADS)
+    add("classlist", cmd_classlist, "course")
+    cal = add("calendar", cmd_calendar, js=False)
+    cal.add_argument("--days", type=int, default=60)
+    cal.add_argument("--out", default=DOWNLOADS)
+    rem = add("reminders", cmd_reminders, js=False)
+    rem.add_argument("--days", type=int, default=30)
+    rem.add_argument("--list", default="Brightspace")
+    rem.add_argument("--dry-run", action="store_true")
+    hand_in = add("submit", cmd_submit, "course", "item", js=False)
+    hand_in.add_argument("files", nargs="+")
+    hand_in.add_argument("--confirm", metavar="CODE")
+    post = add("post", cmd_post, "course", "topic", js=False)
+    post.add_argument("--subject", required=True)
+    post.add_argument("--body-file", required=True)
+    post.add_argument("--reply-to")
+    post.add_argument("--confirm", metavar="CODE")
+    if (argv or sys.argv[1:]) == ["_group_page"]:
+        print(group_page())
+        return
     args = ap.parse_args(argv)
     # A Windows console isn't UTF-8 by default, and course names aren't all ASCII.
     for stream in (sys.stdout, sys.stderr):

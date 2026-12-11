@@ -1,7 +1,7 @@
 {
-  "name": "brightspace",
-  "version": "1.1.0",
-  "description": "Ask Claude what's due, what you got and what your professor posted. Reads your own Brightspace on Mac, Windows or Linux, and can't submit or change anything.",
+  "name": "school",
+  "version": "2.0.0",
+  "description": "School with an AI that knows your classes: Brightspace, syllabuses, studying, group projects, memory, and USC dining, gym, rooms and classes.",
   "author": {
     "name": "Caleb Newton",
     "url": "https://github.com/calebnewtonusc"
@@ -12,8 +12,9 @@
   "keywords": [
     "brightspace",
     "d2l",
+    "usc",
     "school",
     "students",
-    "lms"
+    "study"
   ]
 }

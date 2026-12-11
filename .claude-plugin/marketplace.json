@@ -1,12 +1,19 @@
 {
   "name": "claude-brightspace",
-  "owner": { "name": "Caleb Newton" },
-  "description": "Read your own Brightspace courses from Claude Code.",
+  "owner": {
+    "name": "Caleb Newton"
+  },
+  "description": "School tools for Claude, from a USC student.",
   "plugins": [
     {
-      "name": "brightspace",
+      "name": "school",
       "source": "./",
-      "description": "Ask Claude what's due, what you got and what your professor posted."
+      "description": "Brightspace, syllabuses, studying, group projects, memory and USC."
+    },
+    {
+      "name": "school-extras",
+      "source": "./extras",
+      "description": "Research, diagrams, hackathons and writing."
     }
   ]
 }

@@ -160,10 +160,88 @@ class Hostile(unittest.TestCase):
                 bs.request(f"127.0.0.1:{server.server_port}", "/start", {"d2lSessionVal": "secret"})
         self.assertEqual(seen, ["/start"])
 
-    def test_nothing_in_the_script_can_write_to_brightspace(self):
+
+class Sending(unittest.TestCase):
+    """Nothing is handed in or posted without the code from its own preview."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.file = Path(tmp.name) / "essay.txt"
+        self.file.write_text("my essay", encoding="utf-8")
+        self.base = "/le/7/dropbox/folders/1"
+        self.subs = []
+        self.client = Fake({ENROLL: {"Items": [unit(7, "WRIT-150: A")]},
+                            "/le/7/dropbox/folders/": [{"Id": 1, "Name": "Essay"}],
+                            self.base: {"Id": 1, "Name": "Essay", "DueDate": iso(1)},
+                            self.base + "/submissions/": self.subs})
+        self.client.host = "brightspace.example.edu"
+        self.sent = []
+
+        def send(client, path, body, kind):
+            self.sent.append((path, body))
+            self.subs.append({"Submissions": [{"Id": 5 + len(self.subs), "SubmissionDate": iso(0), "Files": [
+                {"FileId": 1, "FileName": "essay.txt"}]}]})
+
+        patch = mock.patch.object(bs, "send", send)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def submit(self, confirm=None):
+        return run(bs.cmd_submit, self.client, course="WRIT", item="essay", files=[str(self.file)], confirm=confirm)[0]
+
+    def test_a_preview_sends_nothing_and_its_code_sends_once(self):
+        preview = self.submit()
+        self.assertIn("NOTHING WAS SENT", preview)
+        self.assertIn("essay.txt", preview)
+        self.assertEqual(self.sent, [])
+        code = preview.split()[-1]
+        self.assertIn("SUBMITTED essay.txt", self.submit(code))
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn(b"my essay", self.sent[0][1])
+        with self.assertRaisesRegex(SystemExit, "Nothing was sent"):
+            self.submit(code)  # the same code again would hand it in twice
+        self.assertEqual(len(self.sent), 1)
+
+    def test_a_changed_file_or_a_made_up_code_sends_nothing(self):
+        code = self.submit().split()[-1]
+        self.file.write_text("a different essay", encoding="utf-8")
+        for wrong in (code, "yes", "00000000"):
+            with self.assertRaisesRegex(SystemExit, "Nothing was sent"):
+                self.submit(wrong)
+        self.assertEqual(self.sent, [])
+
+    def test_only_send_can_write(self):
         source = SCRIPT.read_text(encoding="utf-8")
-        for needle in ("method=", "data=", "POST", "PUT", "DELETE", "http.client", "xsrf"):
-            self.assertNotIn(needle, source)
+        self.assertEqual(source.count("X-Csrf-Token"), 1)
+        self.assertEqual(source.count("data=body"), 1)
+        # Every path to send() or the group page goes through approved() first.
+        for name in ("cmd_submit", "cmd_post"):
+            body = source[source.index(f"def {name}("):]
+            body = body[:body.index("\ndef ", 5)]
+            sends = [body.index(s) for s in ("send(client", "submit_for_group(") if s in body]
+            self.assertLess(body.index("if not approved("), min(sends))
+
+
+class Extras(unittest.TestCase):
+    def test_deadlines_missing_from_the_syllabus_files_get_flagged(self):
+        self.assertTrue(bs.tracked("P2_Chair", ["Project 2 Chair"]))
+        self.assertFalse(bs.tracked("Presentation Topics", ["Final Presentation"]))
+
+    def test_calendar_and_captions(self):
+        text = bs.ics([{"course": "A 1", "name": "Essay, part 1", "due": "2027-02-24T07:59:00.000Z", "course_id": 1,
+                        "id": 2, "kind": "quiz"}])
+        self.assertIn("SUMMARY:A 1: Essay\\, part 1\r\n", text)
+        self.assertIn("DTSTART:20270224T075900Z\r\n", text)
+        srt = "1\r\n00:00:01,000 --> 00:00:02,000\r\nHello\r\nclass\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\nToday\r\n"
+        self.assertEqual(bs.captions_text(srt), "Hello class\nToday")
+
+    def test_recordings_are_found_at_any_depth(self):
+        vid = "0a1b2c3d-0000-4000-8000-0123456789ab"
+        toc = [{"Title": "Week 1", "Modules": [{"Topics": [
+            {"Title": "Lecture 1", "Url": f"https://x.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id={vid}"},
+            {"Title": "Not one", "Url": "https://example.edu/a?id=1"}]}]}]
+        self.assertEqual(bs.recordings(toc), {("x.hosted.panopto.com", vid): "Lecture 1"})
 
 
 @unittest.skipUnless(sys.platform == "darwin", "the cookie cipher is macOS only")
@@ -251,7 +329,7 @@ class Login(unittest.TestCase):
             os.environ["BRIGHTSPACE_HOST"] = "another.example.edu"
             self.assertIsNone(bs.saved_session())
         run(lambda client, args: bs.cmd_logout(args), None)
-        self.assertFalse(bs.HOME.exists())
+        self.assertFalse((bs.HOME / "session.json").exists() or (bs.HOME / "browser").exists())
 
 
 if __name__ == "__main__":

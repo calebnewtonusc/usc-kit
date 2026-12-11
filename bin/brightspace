@@ -1,11 +1,2 @@
 #!/bin/sh
-# Runs brightspace.py with whichever Python 3.9+ this computer has. Windows has no
-# python3 command by default, and Git Bash is what Claude Code uses there.
-here=$(cd "$(dirname "$0")/.." && pwd)
-for py in python3 python py; do
-  if "$py" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
-    exec "$py" "$here/brightspace.py" "$@"
-  fi
-done
-echo "brightspace: needs Python 3.9 or newer. Get it at https://www.python.org/downloads/" >&2
-exit 1
+exec sh "$(dirname "$0")/../run.sh" brightspace.py "$@"
