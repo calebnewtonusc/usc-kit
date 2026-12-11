@@ -1159,18 +1159,17 @@ ASK_WINDOWS = ("Add-Type -AssemblyName System.Windows.Forms; "
 def person_says_yes(question):
     """Ask on the screen itself. The AI can read the code, but it can't click this for you."""
     if sys.platform == "darwin":
-        command = ["osascript", "-e", ASK_MAC, question]
+        command = ["/usr/bin/osascript", "-e", ASK_MAC, question]
     elif os.name == "nt":
-        command = ["powershell", "-NoProfile", "-Command", ASK_WINDOWS]
-    elif shutil.which("zenity"):
-        command = ["zenity", "--question", "--no-markup", "--default-cancel", "--title=Brightspace", f"--text={question}"]
-    elif shutil.which("kdialog"):
-        command = ["kdialog", "--title", "Brightspace", "--warningyesno", question]
-    elif sys.stdin.isatty():
-        return input(f"{question}\nType yes to send it: ").strip().lower() == "yes"
+        command = [os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                                r"System32\WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile", "-Command", ASK_WINDOWS]
+    elif os.path.exists("/usr/bin/zenity"):
+        command = ["/usr/bin/zenity", "--question", "--no-markup", "--default-cancel", "--title=Brightspace", f"--text={question}"]
+    elif os.path.exists("/usr/bin/kdialog"):
+        command = ["/usr/bin/kdialog", "--title", "Brightspace", "--warningyesno", escape(question).replace("\n", "<br>")]
     else:
-        stop("there's no way to ask you on this screen, so nothing was sent. Install zenity, or run this "
-             "command yourself in a terminal.")
+        # Never a typed yes: an AI with a terminal can type one.
+        stop("there's no popup to ask you with, so nothing was sent. Install zenity, or hand it in on Brightspace.")
     print("Waiting for a click on the Brightspace popup on this computer.", file=sys.stderr, flush=True)
     return subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                           env={**os.environ, "BRIGHTSPACE_ASK": question}).returncode == 0

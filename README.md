@@ -86,7 +86,7 @@ More free kits I made: [getting disability accommodations](https://github.com/ca
 
 ## Submitting
 
-Nothing gets handed in by surprise. The first time, it only shows you a preview: the assignment, the files, and whether it goes in as you or your group. It sends only with a code from that preview, and the code stops working if a file changes. Then a popup on your screen asks one last time, and only a click there sends it. After that it checks Brightspace's own list to make sure it landed.
+Nothing gets handed in by surprise. The first time, it only shows you a preview: the assignment, the files, and whether it goes in as you or your group. It sends only with a code from that preview, and the code stops working if a file changes. Then a popup on your screen asks one last time, and only a click there sends it. That stops an AI that gets ahead of itself. It can't stop one you've given full control of your computer. After that it checks Brightspace's own list to make sure it landed.
 
 Group submissions use the real submit page in a hidden browser and install [Playwright](https://playwright.dev) the first time.
 
